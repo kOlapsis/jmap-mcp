@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -197,5 +198,94 @@ func TestBearerNotSentAcrossHosts(t *testing.T) {
 	}
 	if got["cdn.example.net/blob"] != "" {
 		t.Fatal("token leaked to another host after a redirect")
+	}
+}
+
+type registrarMode int
+
+const (
+	acceptDevice registrarMode = iota
+	refuseDevice
+	dropDevice
+	failAll
+)
+
+// registrar answers RFC 7591 registrations of public clients; refuseDevice behaves like Stalwart 1.x.
+func registrar(t *testing.T, mode registrarMode) (*httptest.Server, *[][]string) {
+	t.Helper()
+	var mu sync.Mutex
+	var seen [][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var md struct {
+			GrantTypes []string `json:"grant_types"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&md)
+		mu.Lock()
+		seen = append(seen, md.GrantTypes)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		device := slices.Contains(md.GrantTypes, DeviceGrant)
+		switch {
+		case mode == failAll:
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		case mode == refuseDevice && device:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprint(w, `{"error":"invalid_client_metadata","error_description":"The device_code grant is not available to dynamically registered clients."}`)
+			return
+		}
+		grants := md.GrantTypes
+		if mode == dropDevice {
+			grants = slices.DeleteFunc(slices.Clone(grants), func(g string) bool { return g == DeviceGrant })
+		}
+		w.WriteHeader(http.StatusCreated)
+		b, _ := json.Marshal(map[string]any{"client_id": "swc1.test", "redirect_uris": []string{"http://127.0.0.1/callback"},
+			"grant_types": grants, "token_endpoint_auth_method": "none"})
+		_, _ = w.Write(b)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &seen
+}
+
+func TestRegisterRetriesWithoutDeviceGrant(t *testing.T) {
+	env := NewEnv(netguard.Options{AllowPrivate: true, AllowHTTP: true})
+	for _, c := range []struct {
+		mode     registrarMode
+		requests int
+		device   bool
+	}{
+		{refuseDevice, 2, false},
+		{acceptDevice, 1, true},
+		{dropDevice, 1, false},
+	} {
+		srv, seen := registrar(t, c.mode)
+		meta := &Meta{Issuer: srv.URL, RegistrationEndpoint: srv.URL + "/register", DeviceAuthorizationEndpoint: srv.URL + "/device"}
+		reg, err := env.Register(context.Background(), meta, "test", []string{"http://127.0.0.1/callback"}, false)
+		if err != nil {
+			t.Fatalf("mode %d: %v", c.mode, err)
+		}
+		if reg.AllowsDevice() != c.device || len(*seen) != c.requests {
+			t.Fatalf("mode %d: grants %v after %v; AllowsDevice=%v", c.mode, reg.GrantTypes, *seen, reg.AllowsDevice())
+		}
+	}
+	srv, seen := registrar(t, refuseDevice)
+	meta := &Meta{Issuer: srv.URL, RegistrationEndpoint: srv.URL + "/register"}
+	if _, err := env.Register(context.Background(), meta, "test", []string{"http://127.0.0.1/callback"}, false); err != nil || len(*seen) != 1 {
+		t.Fatalf("without a device endpoint the device grant is never requested: %v %v", err, *seen)
+	}
+	if !(&Registration{}).AllowsDevice() {
+		t.Fatal("static clients and older records keep the device flow")
+	}
+}
+
+func TestRegisterDoesNotRetryOnServerError(t *testing.T) {
+	env := NewEnv(netguard.Options{AllowPrivate: true, AllowHTTP: true})
+	srv, seen := registrar(t, failAll)
+	meta := &Meta{Issuer: srv.URL, RegistrationEndpoint: srv.URL + "/register", DeviceAuthorizationEndpoint: srv.URL + "/device"}
+	if _, err := env.Register(context.Background(), meta, "test", []string{"http://127.0.0.1/callback"}, false); err == nil {
+		t.Fatal("registration succeeded despite a server error")
+	}
+	if len(*seen) != 1 || !slices.Contains((*seen)[0], DeviceGrant) {
+		t.Fatalf("a server error must not trigger a registration without the device grant: %v", *seen)
 	}
 }

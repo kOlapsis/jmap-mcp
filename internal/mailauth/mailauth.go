@@ -46,6 +46,15 @@ type Registration struct {
 	AuthMethod   string   `json:"auth_method"`
 	RedirectURIs []string `json:"redirect_uris"`
 	Static       bool     `json:"static,omitempty"`
+	GrantTypes   []string `json:"grant_types,omitempty"`
+}
+
+// DeviceGrant is the device authorization grant type (RFC 8628).
+const DeviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
+
+// AllowsDevice reports whether the client may use the device flow; unknown grants are assumed to allow it.
+func (r *Registration) AllowsDevice() bool {
+	return len(r.GrantTypes) == 0 || slices.Contains(r.GrantTypes, DeviceGrant)
 }
 
 // Env bundles the guarded HTTP client used for every request to mail servers.
@@ -224,14 +233,23 @@ func (e *Env) Register(ctx context.Context, m *Meta, name string, redirectURIs [
 	if m.RegistrationEndpoint == "" {
 		return nil, fmt.Errorf("the authorization server %s %w", m.Issuer, ErrNoRegistration)
 	}
-	grants := []string{"authorization_code", "refresh_token"}
-	if m.DeviceAuthorizationEndpoint != "" && !confidential {
-		grants = append(grants, "urn:ietf:params:oauth:grant-type:device_code")
-	}
+	base := []string{"authorization_code", "refresh_token"}
 	methods := []string{"none"}
 	if confidential {
 		methods = []string{"client_secret_basic", "client_secret_post", "none"}
 	}
+	if m.DeviceAuthorizationEndpoint == "" || confidential {
+		return e.register(ctx, m, name, redirectURIs, methods, base)
+	}
+	reg, err := e.register(ctx, m, name, redirectURIs, methods, append(slices.Clone(base), DeviceGrant))
+	var regErr *oauthex.ClientRegistrationError
+	if errors.As(err, &regErr) && regErr.ErrorCode == "invalid_client_metadata" {
+		return e.register(ctx, m, name, redirectURIs, methods, base)
+	}
+	return reg, err
+}
+
+func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, methods, grants []string) (*Registration, error) {
 	var errs []error
 	for _, method := range methods {
 		if len(m.TokenEndpointAuthMethodsSupported) > 0 && !slices.Contains(m.TokenEndpointAuthMethodsSupported, method) {
@@ -254,7 +272,11 @@ func (e *Env) Register(ctx context.Context, m *Meta, name string, redirectURIs [
 			errs = append(errs, fmt.Errorf("%s: no client secret issued", method))
 			continue
 		}
-		return &Registration{ClientID: resp.ClientID, ClientSecret: resp.ClientSecret, AuthMethod: method, RedirectURIs: redirectURIs}, nil
+		granted := grants
+		if len(resp.GrantTypes) > 0 {
+			granted = resp.GrantTypes
+		}
+		return &Registration{ClientID: resp.ClientID, ClientSecret: resp.ClientSecret, AuthMethod: method, RedirectURIs: redirectURIs, GrantTypes: granted}, nil
 	}
 	return nil, fmt.Errorf("dynamic client registration refused: %w", errors.Join(errs...))
 }

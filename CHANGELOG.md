@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format follows
   but also lists `none` in `token_endpoint_auth_methods_supported` (MCP SEP-3149), and the bridge
   rejected it as an unknown application. Such documents are now served as public clients with PKCE,
   unless they name a loopback redirect address.
+- Dynamic client registration with Stalwart 1.x, which refuses the device grant to dynamically
+  registered clients: the local mode registers again without it and then signs in through the
+  browser only.
 
 ## [0.3.0] - 2026-10-24
 
