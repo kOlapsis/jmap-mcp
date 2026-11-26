@@ -15,6 +15,13 @@ All notable changes to this project are documented here. The format follows
   requested when that metadata advertises it. An OpenID provider supporting resource indicators,
   such as Pocket ID, then issues tokens for the JMAP server with only the mail scope, so jmap-mcp
   no longer needs to reuse the JMAP server's web client.
+- Static bearer token for the local mode, such as a Stalwart API key: `JMAP_MCP_TOKEN` or
+  `--token-file`, with `--session-url` (a session URL or an email address to discover it from). The
+  session is opened at start and the account is named after its username.
+
+### Removed
+
+- `--dev-token` and `--dev-session-url`, replaced by the static token options above.
 
 ### Fixed
 
