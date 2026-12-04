@@ -8,11 +8,11 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/k3a/html2text v1.5.1
 	github.com/mikluko/jmap v0.26.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
