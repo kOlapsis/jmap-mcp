@@ -363,7 +363,7 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: authCookie, Value: p.Cookie, Path: "/", MaxAge: int(requestTTL.Seconds()), //nolint:gosec // Secure is off only for a plain-http development URL
 		HttpOnly: true, Secure: strings.HasPrefix(s.base(r), "https://"), SameSite: http.SameSiteLaxMode})
 	cfg := mailauth.Config(h.Meta, h.Registration, callback)
-	http.Redirect(w, r, cfg.AuthCodeURL(id, oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("login_hint", p.Email), oauth2.SetAuthURLParam("nonce", p.Nonce)), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
+	http.Redirect(w, r, cfg.AuthCodeURL(id, append(mailauth.ResourceOptions(h.Meta), oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("login_hint", p.Email), oauth2.SetAuthURLParam("nonce", p.Nonce))...), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
 }
 
 const authCookie = "jmap_mcp_auth"
@@ -428,7 +428,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := mailauth.Config(h.Meta, h.Registration, s.base(r)+"/callback")
-	tok, err := cfg.Exchange(s.env.Context(r.Context()), q.Get("code"), oauth2.VerifierOption(p.Verifier))
+	tok, err := cfg.Exchange(s.env.Context(r.Context()), q.Get("code"), append(mailauth.ResourceOptions(h.Meta), oauth2.VerifierOption(p.Verifier))...)
 	var sub string
 	if err == nil {
 		sub, err = mailauth.IDTokenSubject(h.Meta, tok, cfg, p.Nonce)

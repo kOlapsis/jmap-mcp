@@ -31,6 +31,12 @@ const MailScope = "urn:ietf:params:oauth:scope:mail"
 type Meta struct {
 	oauthex.AuthServerMeta
 	DeviceAuthorizationEndpoint string `json:"device_authorization_endpoint,omitempty"`
+	// Resource and ResourceScopes come from the RFC 9728 metadata of the JMAP host, never from the
+	// authorization server: DiscoverAuthServer overwrites them after decoding its metadata.
+	// Resource is sent as the RFC 8707 resource indicator, so that an authorization server that is
+	// not the JMAP server itself issues a token for the JMAP server rather than a plain login token.
+	Resource       string   `json:"jmap_resource,omitempty"`
+	ResourceScopes []string `json:"jmap_resource_scopes,omitempty"`
 }
 
 // Server is a discovered mail server.
@@ -108,13 +114,14 @@ func SameSite(a, b string) bool {
 // DiscoverAuthServer finds the authorization server protecting a session URL:
 // RFC 9728 resource metadata first, then RFC 8414 and OpenID discovery on the same origin.
 func (e *Env) DiscoverAuthServer(ctx context.Context, sessionURL string) (*Meta, error) {
-	var issuers []string
-	if iss, err := e.protectedResourceIssuer(ctx, sessionURL); err == nil && iss != "" {
-		issuers = append(issuers, iss)
-	}
 	u, err := url.Parse(sessionURL)
 	if err != nil {
 		return nil, err
+	}
+	var issuers []string
+	prm, _ := e.protectedResource(ctx, sessionURL)
+	if prm != nil {
+		issuers = append(issuers, prm.AuthorizationServers[0])
 	}
 	if origin := u.Scheme + "://" + u.Host; !slices.Contains(issuers, origin) {
 		issuers = append(issuers, origin)
@@ -123,6 +130,10 @@ func (e *Env) DiscoverAuthServer(ctx context.Context, sessionURL string) (*Meta,
 	for _, iss := range issuers {
 		m, err := e.authServerMeta(ctx, iss)
 		if err == nil {
+			m.Resource, m.ResourceScopes = "", nil
+			if prm != nil && sameOrigin(prm.Resource, u) {
+				m.Resource, m.ResourceScopes = prm.Resource, prm.ScopesSupported
+			}
 			return m, nil
 		}
 		errs = append(errs, err)
@@ -130,15 +141,24 @@ func (e *Env) DiscoverAuthServer(ctx context.Context, sessionURL string) (*Meta,
 	return nil, fmt.Errorf("no OAuth authorization server found for %s: %w", u.Host, errors.Join(errs...))
 }
 
-func (e *Env) protectedResourceIssuer(ctx context.Context, sessionURL string) (string, error) {
+// sameOrigin reports whether resource is an https URL on the origin of the JMAP session, as RFC 9728 §3.3
+// requires of the resource named by metadata fetched there.
+func sameOrigin(resource string, session *url.URL) bool {
+	ru, err := url.Parse(resource)
+	return err == nil && ru.Scheme == "https" && ru.User == nil && ru.RawQuery == "" && ru.Fragment == "" &&
+		strings.EqualFold(ru.Host, session.Host)
+}
+
+// protectedResource returns the RFC 9728 metadata of the JMAP host, or nil when it names no authorization server.
+func (e *Env) protectedResource(ctx context.Context, sessionURL string) (*oauthex.ProtectedResourceMetadata, error) {
 	su, err := url.Parse(sessionURL)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var metaURLs []string
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sessionURL, nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if resp, err := e.HTTP.Do(req); err == nil {
 		resp.Body.Close()
@@ -156,10 +176,10 @@ func (e *Env) protectedResourceIssuer(ctx context.Context, sessionURL string) (s
 	for _, mu := range metaURLs {
 		var prm oauthex.ProtectedResourceMetadata
 		if e.getJSON(ctx, mu, &prm) == nil && len(prm.AuthorizationServers) > 0 {
-			return prm.AuthorizationServers[0], nil
+			return &prm, nil
 		}
 	}
-	return "", nil
+	return nil, nil
 }
 
 func (e *Env) authServerMeta(ctx context.Context, issuer string) (*Meta, error) {
@@ -306,14 +326,25 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 }
 
 // Scopes returns the scopes to request: openid, email, the JMAP mail scope and offline_access when advertised.
+// The mail scope may be advertised by the JMAP host (RFC 9728) instead of the authorization server, as when
+// the JMAP server delegates sign-in to an OpenID provider whose metadata only lists its own scopes.
 func Scopes(m *Meta) []string {
 	var s []string
 	for _, want := range []string{"openid", "email", MailScope, "offline_access"} {
-		if slices.Contains(m.ScopesSupported, want) {
+		if slices.Contains(m.ScopesSupported, want) || (want == MailScope && slices.Contains(m.ResourceScopes, want)) {
 			s = append(s, want)
 		}
 	}
 	return s
+}
+
+// ResourceOptions returns the RFC 8707 resource indicator for authorization, device and token requests,
+// or nothing when the JMAP host did not name itself in its RFC 9728 metadata.
+func ResourceOptions(m *Meta) []oauth2.AuthCodeOption {
+	if m.Resource == "" {
+		return nil
+	}
+	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("resource", m.Resource)}
 }
 
 // Config builds the oauth2 configuration for a registration.

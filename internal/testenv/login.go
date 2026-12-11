@@ -35,12 +35,12 @@ func (s *Stalwart) Login(t testing.TB, email, password string) *jmapc.Client {
 	}
 	cfg := mailauth.Config(srv.Meta, reg, "http://127.0.0.1:9/callback")
 	verifier := oauth2.GenerateVerifier()
-	redirect, err := s.Authorize(cfg.AuthCodeURL("st", oauth2.S256ChallengeOption(verifier)), email, password)
+	redirect, err := s.Authorize(cfg.AuthCodeURL("st", append(mailauth.ResourceOptions(srv.Meta), oauth2.S256ChallengeOption(verifier))...), email, password)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ru, _ := url.Parse(redirect)
-	tok, err := cfg.Exchange(env.Context(ctx), ru.Query().Get("code"), oauth2.VerifierOption(verifier))
+	tok, err := cfg.Exchange(env.Context(ctx), ru.Query().Get("code"), append(mailauth.ResourceOptions(srv.Meta), oauth2.VerifierOption(verifier))...)
 	if err != nil {
 		t.Fatal(err)
 	}
