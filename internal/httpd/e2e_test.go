@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -687,5 +688,54 @@ func TestStatelessHTTPMultiRoundTrip(t *testing.T) {
 	}
 	if len(res.Content) == 0 || res.Content[0].(*mcp.TextContent).Text != "retried successfully" {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+}
+
+// The resource comes from the sign-in, not from a static client's stored metadata or a concurrent sign-in.
+func TestMailResourceFollowsTheSignIn(t *testing.T) {
+	mail := newFakeMail(t)
+	mail.closedReg = true
+	b := newBridge(t, mailResolve(mail))
+	form := url.Values{"server": {"alice@example.com"}, "client_id": {"static-client"}, "client_secret": {"static-secret"}, "auth_method": {"client_secret_basic"}}
+	req, _ := http.NewRequest(http.MethodPost, b.http.URL+"/admin", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("admin", b.srv.AdminToken())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin save: %v %v", resp, err)
+	}
+	resp.Body.Close()
+
+	mail.resource = mailIssuer
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	first := &oauthClient{b: b, id: reg["client_id"].(string)}
+	second := &oauthClient{b: b, id: reg["client_id"].(string)}
+	mailHC := b.net.Client(10 * time.Second)
+	mailHC.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	q, err := b.authorizeWith(first.authURL(nil), "alice@example.com", func(loc string) (string, error) {
+		// Another sign-in runs while the user is on the mail server's page, after the host dropped its resource.
+		mail.mu.Lock()
+		mail.resource = ""
+		mail.mu.Unlock()
+		second.login(t)
+		resp, err := mailHC.Get(loc)
+		if err != nil {
+			return "", err
+		}
+		resp.Body.Close()
+		return resp.Header.Get("Location"), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, tok := first.token(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {clientRedirect}, "code_verifier": {first.verifier}}); status != http.StatusOK {
+		t.Fatalf("token: %d %v", status, tok)
+	}
+	mail.mu.Lock()
+	defer mail.mu.Unlock()
+	// The second sign-in reaches the mail server first; each token request repeats its own authorization's resource.
+	want := []string{"", mailIssuer}
+	if !slices.Equal(mail.authResources, want) || !slices.Equal(mail.tokenResources, want) {
+		t.Fatalf("resources sent: authorization %q, token %q", mail.authResources, mail.tokenResources)
 	}
 }

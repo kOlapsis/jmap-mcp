@@ -56,11 +56,11 @@ func TestIDTokenSubject(t *testing.T) {
 func TestScopesAndIssuer(t *testing.T) {
 	m := &Meta{}
 	m.ScopesSupported = []string{"openid", MailScope, "offline_access", "other"}
-	if s := strings.Join(Scopes(m), " "); s != "openid "+MailScope+" offline_access" {
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid "+MailScope+" offline_access" {
 		t.Fatalf("scopes %s", s)
 	}
 	m.ScopesSupported = []string{"openid", "email", "profile", "offline_access"}
-	if s := strings.Join(Scopes(m), " "); s != "openid email offline_access" {
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid email offline_access" {
 		t.Fatalf("OpenID provider scopes %s", s)
 	}
 	if CheckIssuer(m, "") != nil {
@@ -287,5 +287,67 @@ func TestRegisterDoesNotRetryOnServerError(t *testing.T) {
 	}
 	if len(*seen) != 1 || !slices.Contains((*seen)[0], DeviceGrant) {
 		t.Fatalf("a server error must not trigger a registration without the device grant: %v", *seen)
+	}
+}
+
+// The resource and its mail scope come only from the JMAP host's RFC 9728 metadata, on its own origin.
+func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
+	resource := ""
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.Split(r.Host, ":")[0]
+		switch {
+		case r.URL.Path == "/.well-known/jmap":
+			http.Redirect(w, r, "/jmap/session", http.StatusTemporaryRedirect)
+		case r.URL.Path == "/jmap/session":
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/.well-known/oauth-protected-resource" && host == "example.com":
+			_ = json.NewEncoder(w).Encode(map[string]any{"resource": resource, "authorization_servers": []string{"https://id.example.com"},
+				"scopes_supported": []string{"openid", MailScope, "urn:example:full"}})
+		case r.URL.Path == "/.well-known/oauth-authorization-server" && host == "id.example.com":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": "https://id.example.com", "authorization_endpoint": "https://id.example.com/a",
+				"token_endpoint": "https://id.example.com/t", "code_challenge_methods_supported": []string{"S256"},
+				"scopes_supported": []string{"openid", "email", "offline_access"}, "resource": "https://evil.org"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	e := NewEnv(netguard.Options{AllowPrivate: true, InsecureTLS: true, Resolve: map[string]string{
+		"example.com:443": u.Host, "id.example.com:443": u.Host,
+	}})
+	e.Resolver = jmapc.Resolver(noSRV{})
+
+	resource = "https://example.com"
+	s, err := e.Discover(context.Background(), "alice@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Resource != "https://example.com" {
+		t.Fatalf("resource %q", s.Resource)
+	}
+	if got := strings.Join(Scopes(s.Meta, s.ResourceScopes), " "); got != "openid email "+MailScope+" offline_access" {
+		t.Fatalf("scopes %q", got)
+	}
+	if got := strings.Join(Scopes(s.Meta, nil), " "); got != "openid email offline_access" {
+		t.Fatalf("the authorization server's own scopes %q", got)
+	}
+	authURL, _ := url.Parse(AuthConfig(s.Meta, &Registration{ClientID: "c"}, "https://bridge.example.com/callback", s.ResourceScopes).AuthCodeURL("st", ResourceOptions(s.Resource)...))
+	if q := authURL.Query(); q.Get("resource") != "https://example.com" || !strings.Contains(q.Get("scope"), MailScope) {
+		t.Fatalf("authorization URL without resource or mail scope: %s", authURL)
+	}
+
+	for _, foreign := range []string{"https://evil.org", "http://example.com", "https://example.com.evil.org", ""} {
+		resource = foreign
+		s, err := e.Discover(context.Background(), "alice@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Resource != "" || len(s.ResourceScopes) != 0 || len(ResourceOptions(s.Resource)) != 0 {
+			t.Fatalf("resource %q accepted as %q %v", foreign, s.Resource, s.ResourceScopes)
+		}
+		if slices.Contains(Scopes(s.Meta, s.ResourceScopes), MailScope) {
+			t.Fatalf("mail scope requested for resource %q", foreign)
+		}
 	}
 }

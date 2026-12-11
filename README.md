@@ -257,10 +257,16 @@ provider must be under the same registrable domain as the JMAP host (`mail.examp
 `auth.example.com`).
 
 **Scopes and audience.** jmap-mcp requests `openid`, `email` and `offline_access` when the provider
-advertises them, and the JMAP mail scope when it is advertised (providers usually do not have it).
-The JMAP server finds the account from the `email` claim (`claimUsername: email` in Stalwart). The
-access token must also carry the audience the JMAP server expects (`requireAudience` in Stalwart):
-use the client ID the JMAP server is configured for, otherwise the server refuses the token.
+advertises them, and the JMAP mail scope when the provider or the JMAP host's RFC 9728 metadata
+advertises it. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
+it as the [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator in the authorization,
+device and token requests. A provider supporting resource indicators (for example Pocket ID with an
+API for the JMAP server) then issues a token whose audience is the JMAP server and which carries only
+the mail scope granted to jmap-mcp, so jmap-mcp can have its own client instead of reusing the JMAP
+server's web client. The JMAP server finds the account from the `email` claim (`claimUsername: email`
+in Stalwart). The access token must carry an audience the JMAP server expects (`requireAudience` in
+Stalwart): the resource, or else the client ID the JMAP server is configured for, otherwise the
+server refuses the token.
 
 **Static client.** Identity providers rarely offer dynamic client registration. Declare jmap-mcp on
 the provider as a public client with PKCE S256 and the `authorization_code` and `refresh_token`
