@@ -56,11 +56,11 @@ func TestIDTokenSubject(t *testing.T) {
 func TestScopesAndIssuer(t *testing.T) {
 	m := &Meta{}
 	m.ScopesSupported = []string{"openid", MailScope, "offline_access", "other"}
-	if s := strings.Join(Scopes(m), " "); s != "openid "+MailScope+" offline_access" {
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid "+MailScope+" offline_access" {
 		t.Fatalf("scopes %s", s)
 	}
 	m.ScopesSupported = []string{"openid", "email", "profile", "offline_access"}
-	if s := strings.Join(Scopes(m), " "); s != "openid email offline_access" {
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid email offline_access" {
 		t.Fatalf("OpenID provider scopes %s", s)
 	}
 	if CheckIssuer(m, "") != nil {
@@ -290,9 +290,7 @@ func TestRegisterDoesNotRetryOnServerError(t *testing.T) {
 	}
 }
 
-// A JMAP server delegating sign-in to an OpenID provider announces its resource and mail scope in its RFC 9728 metadata:
-// both must reach the authorization request, or the provider issues a login token the JMAP server refuses.
-// The resource may only come from the JMAP host, on its own origin, never from the authorization server's metadata.
+// The resource and its mail scope come only from the JMAP host's RFC 9728 metadata, on its own origin.
 func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 	resource := ""
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -308,8 +306,7 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 		case r.URL.Path == "/.well-known/oauth-authorization-server" && host == "id.example.com":
 			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": "https://id.example.com", "authorization_endpoint": "https://id.example.com/a",
 				"token_endpoint": "https://id.example.com/t", "code_challenge_methods_supported": []string{"S256"},
-				"scopes_supported": []string{"openid", "email", "offline_access"},
-				"jmap_resource":    "https://evil.org", "jmap_resource_scopes": []string{MailScope}})
+				"scopes_supported": []string{"openid", "email", "offline_access"}, "resource": "https://evil.org"})
 		default:
 			http.NotFound(w, r)
 		}
@@ -326,15 +323,18 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Meta.Resource != "https://example.com" {
-		t.Fatalf("resource %q", s.Meta.Resource)
+	if s.Resource != "https://example.com" {
+		t.Fatalf("resource %q", s.Resource)
 	}
-	if got := strings.Join(Scopes(s.Meta), " "); got != "openid email "+MailScope+" offline_access" {
+	if got := strings.Join(Scopes(s.Meta, s.ResourceScopes), " "); got != "openid email "+MailScope+" offline_access" {
 		t.Fatalf("scopes %q", got)
 	}
-	authURL, _ := url.Parse(Config(s.Meta, &Registration{ClientID: "c"}, "https://bridge.example.com/callback").AuthCodeURL("st", ResourceOptions(s.Meta)...))
-	if authURL.Query().Get("resource") != "https://example.com" {
-		t.Fatalf("authorization URL without resource: %s", authURL)
+	if got := strings.Join(Scopes(s.Meta, nil), " "); got != "openid email offline_access" {
+		t.Fatalf("the authorization server's own scopes %q", got)
+	}
+	authURL, _ := url.Parse(AuthConfig(s.Meta, &Registration{ClientID: "c"}, "https://bridge.example.com/callback", s.ResourceScopes).AuthCodeURL("st", ResourceOptions(s.Resource)...))
+	if q := authURL.Query(); q.Get("resource") != "https://example.com" || !strings.Contains(q.Get("scope"), MailScope) {
+		t.Fatalf("authorization URL without resource or mail scope: %s", authURL)
 	}
 
 	for _, foreign := range []string{"https://evil.org", "http://example.com", "https://example.com.evil.org", ""} {
@@ -343,10 +343,10 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.Meta.Resource != "" || len(s.Meta.ResourceScopes) != 0 || len(ResourceOptions(s.Meta)) != 0 {
-			t.Fatalf("resource %q accepted as %q %v", foreign, s.Meta.Resource, s.Meta.ResourceScopes)
+		if s.Resource != "" || len(s.ResourceScopes) != 0 || len(ResourceOptions(s.Resource)) != 0 {
+			t.Fatalf("resource %q accepted as %q %v", foreign, s.Resource, s.ResourceScopes)
 		}
-		if slices.Contains(Scopes(s.Meta), MailScope) {
+		if slices.Contains(Scopes(s.Meta, s.ResourceScopes), MailScope) {
 			t.Fatalf("mail scope requested for resource %q", foreign)
 		}
 	}
