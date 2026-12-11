@@ -183,9 +183,9 @@ func (m *manager) browserFlow(ctx context.Context, email string, srv *mailauth.S
 		return "", err
 	}
 	redirect := fmt.Sprintf("http://127.0.0.1:%d/callback", ln.Addr().(*net.TCPAddr).Port)
-	cfg := mailauth.Config(h.Meta, h.Registration, redirect)
+	cfg := mailauth.AuthConfig(h.Meta, h.Registration, redirect, srv.ResourceScopes)
 	state, nonce, verifier := store.RandomToken(""), store.RandomToken(""), oauth2.GenerateVerifier()
-	authURL := cfg.AuthCodeURL(state, append(mailauth.ResourceOptions(h.Meta), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("login_hint", email), oauth2.SetAuthURLParam("nonce", nonce))...)
+	authURL := cfg.AuthCodeURL(state, append(mailauth.ResourceOptions(srv.Resource), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("login_hint", email), oauth2.SetAuthURLParam("nonce", nonce))...)
 	if err := m.browser(authURL); err != nil {
 		ln.Close()
 		m.log.Info("could not open a browser", "err", err)
@@ -234,7 +234,7 @@ func (m *manager) browserFlow(ctx context.Context, email string, srv *mailauth.S
 			}
 			if res.err == nil {
 				var tok *oauth2.Token
-				tok, res.err = cfg.Exchange(m.env.Context(wait), res.code, append(mailauth.ResourceOptions(h.Meta), oauth2.VerifierOption(verifier))...)
+				tok, res.err = cfg.Exchange(m.env.Context(wait), res.code, append(mailauth.ResourceOptions(srv.Resource), oauth2.VerifierOption(verifier))...)
 				if res.err == nil {
 					_, res.err = mailauth.IDTokenSubject(h.Meta, tok, cfg, nonce)
 				}
@@ -268,15 +268,15 @@ func (m *manager) deviceFlow(ctx context.Context, email string, srv *mailauth.Se
 	if !deviceFlowAvailable(h) {
 		return "", errors.New("the mail server does not allow the device flow for this application; retry without device_flow and sign in through a browser")
 	}
-	cfg := mailauth.Config(h.Meta, h.Registration, "")
-	da, err := cfg.DeviceAuth(m.env.Context(ctx), mailauth.ResourceOptions(h.Meta)...)
+	cfg := mailauth.AuthConfig(h.Meta, h.Registration, "", srv.ResourceScopes)
+	da, err := cfg.DeviceAuth(m.env.Context(ctx), mailauth.ResourceOptions(srv.Resource)...)
 	if err != nil {
 		return "", fmt.Errorf("device authorization: %w", err)
 	}
 	go func() {
 		wait, cancel := context.WithTimeout(m.ctx, connectTimeout)
 		defer cancel()
-		tok, err := cfg.DeviceAccessToken(m.env.Context(wait), da, mailauth.ResourceOptions(h.Meta)...)
+		tok, err := cfg.DeviceAccessToken(m.env.Context(wait), da, mailauth.ResourceOptions(srv.Resource)...)
 		if err == nil {
 			err = m.finish(wait, email, srv, h, tok)
 		}
