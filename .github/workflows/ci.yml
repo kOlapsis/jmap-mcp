@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: go mod tidy -diff
       - uses: golangci/golangci-lint-action@v9
         with:
@@ -28,6 +29,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: go test -race -count=1 ./...
 
   integration:
@@ -38,6 +40,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: docker pull stalwartlabs/stalwart:v0.16.27
       - run: go test -tags integration -count=1 -timeout 10m ./...
 
@@ -52,6 +55,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: go build -trimpath -o /dev/null .
         env:
           CGO_ENABLED: "0"
@@ -65,6 +69,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          check-latest: true
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   packaging:
