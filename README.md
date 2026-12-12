@@ -334,6 +334,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--listen` | `:8080` | HTTP listen address (`serve`). |
 | `--data-dir` | `$XDG_CONFIG_HOME/jmap-mcp` (`/data` in the image) | Database and master key. |
 | `--public-url` | from `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Prefix` | Public base URL of the bridge. |
+| `--name` | `JMAP mail` (`JMAP mail (jmap-mcp)` in the resource metadata) | Display name shown by MCP clients for this server, for example `Mail archive`. |
 | `--log-level` | `info` | `debug`, `info`, `warn` or `error`. Logs never contain secrets, codes or email bodies. |
 | `--enable-send` | `false` | Register `send_email`. |
 | `--read-only` | `false` | Register only the tools that read email (`list_accounts`, `list_mailboxes`, `search_emails`, `get_email`, `get_thread`, `get_attachment`, `list_identities`), plus `connect_account` in local mode. It removes every tool that changes the mailbox, including `send_email` whatever `--enable-send` says. |

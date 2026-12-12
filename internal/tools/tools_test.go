@@ -172,3 +172,18 @@ func sortedNames(names string) string {
 	slices.Sort(l)
 	return strings.Join(l, ",")
 }
+
+func TestServerInfoTitle(t *testing.T) {
+	for _, tc := range []struct{ name, title, want string }{
+		{"default", "", "JMAP mail"},
+		{"configured", "Mail archive", "Mail archive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := connect(t, New(Options{Backend: &staticBackend{}, Title: tc.title}), nil)
+			info := cs.InitializeResult().ServerInfo
+			if info.Title != tc.want || info.Name != "jmap-mcp" {
+				t.Fatalf("server info = %q (%q), want title %q and name jmap-mcp", info.Title, info.Name, tc.want)
+			}
+		})
+	}
+}
