@@ -31,9 +31,10 @@ type Config struct {
 	ClientSecret string
 	ClientAuth   string
 
-	// Development and test only.
-	DevToken      string
-	DevSessionURL string
+	// Token is a static bearer credential (an API key or a long-lived access token) for the
+	// local mode; SessionURL is its JMAP session URL, or an email address to discover it from.
+	Token      string
+	SessionURL string
 }
 
 // EnvPrefix prefixes the environment variable form of every flag.
@@ -47,7 +48,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	}
 	fs := flag.NewFlagSet("jmap-mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var level, resolve string
+	var level, resolve, tokenFile string
 	str := func(p *string, name, def, usage string) { fs.StringVar(p, name, env(name, def), usage) }
 	boolean := func(p *bool, name, usage string) {
 		v, _ := strconv.ParseBool(env(name, "false"))
@@ -66,8 +67,8 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.ClientID, "client-id", "", "client add: client ID declared at the authorization server")
 	str(&c.ClientSecret, "client-secret", "", "client add: client secret, empty for a public client")
 	str(&c.ClientAuth, "auth-method", "", "client add: none (default without secret), client_secret_basic (default with a secret) or client_secret_post")
-	str(&c.DevToken, "dev-token", "", "development only: static JMAP bearer token (stdio)")
-	str(&c.DevSessionURL, "dev-session-url", "", "development only: JMAP session URL used with --dev-token")
+	str(&c.SessionURL, "session-url", "", "stdio with a static token: JMAP session URL, or an email address to discover it from")
+	str(&tokenFile, "token-file", "", "stdio with a static token: file holding the bearer token (an API key); "+EnvPrefix+"TOKEN passes it directly")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: jmap-mcp [stdio|serve|client add|admin-token|healthcheck|version] [flags]\n\n  stdio         MCP server on standard input and output (default)\n  serve         MCP server over HTTP with OAuth\n  client add <email or JMAP session URL> --client-id ID\n                declare a static OAuth client for the local mode\n  admin-token   print the token of the /admin page\n  healthcheck   exit 0 when the local HTTP server answers /healthz\n\nFlags (also read from %s<FLAG_NAME>):\n", EnvPrefix)
 		fs.VisitAll(func(f *flag.Flag) {
@@ -98,8 +99,8 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 			c.Net.Resolve[from] = to
 		}
 	}
-	if (c.DevToken == "") != (c.DevSessionURL == "") {
-		return nil, errors.New("--dev-token and --dev-session-url go together")
+	if err := c.staticToken(tokenFile); err != nil {
+		return nil, err
 	}
 	if c.DataDir == "" {
 		dir, err := os.UserConfigDir()
@@ -109,6 +110,65 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 		c.DataDir = filepath.Join(dir, "jmap-mcp")
 	}
 	return c, nil
+}
+
+// staticToken settles the static credential of the local mode. The token itself is never a flag,
+// so that it does not show up in the process list: it comes from JMAP_MCP_TOKEN or a file.
+func (c *Config) staticToken(tokenFile string) error {
+	envToken := strings.TrimSpace(os.Getenv(EnvPrefix + "TOKEN"))
+	if tokenFile == "" && envToken == "" && c.SessionURL == "" {
+		return nil
+	}
+	if c.Command != "" && c.Command != "stdio" {
+		return fmt.Errorf("a static token only works in the local mode (stdio), not with %q", c.Command)
+	}
+	if tokenFile != "" && envToken != "" {
+		return errors.New("give the token once: " + EnvPrefix + "TOKEN or --token-file")
+	}
+	if (tokenFile == "" && envToken == "") || c.SessionURL == "" {
+		return errors.New("a static token and --session-url go together")
+	}
+	c.Token = envToken
+	if tokenFile != "" {
+		t, err := readTokenFile(tokenFile)
+		if err != nil {
+			return err
+		}
+		c.Token = t
+	}
+	return nil
+}
+
+// readTokenFile reads a token that only its owner may read, as ssh does for private keys.
+func readTokenFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("token file: %w", err)
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("token file: %w", err)
+	}
+	if !fi.Mode().IsRegular() {
+		return "", fmt.Errorf("token file %s is not a regular file", path)
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("token file %s is readable by others (mode %04o); chmod 600 it", path, fi.Mode().Perm())
+	}
+	const maxTokenFile = 64 << 10
+	b, err := io.ReadAll(io.LimitReader(f, maxTokenFile+1))
+	if err != nil {
+		return "", fmt.Errorf("token file: %w", err)
+	}
+	if len(b) > maxTokenFile {
+		return "", fmt.Errorf("token file %s exceeds %d bytes", path, maxTokenFile)
+	}
+	t := strings.TrimSpace(string(b))
+	if t == "" {
+		return "", fmt.Errorf("token file %s is empty", path)
+	}
+	return t, nil
 }
 
 func env(flagName, def string) string {

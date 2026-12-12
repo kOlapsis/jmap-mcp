@@ -10,6 +10,13 @@ All notable changes to this project are documented here. The format follows
 
 - Optional stateless Streamable HTTP transport for `serve`, enabled with `--stateless` or
   `JMAP_MCP_STATELESS=true`.
+- Static bearer token for the local mode, such as a Stalwart API key: `JMAP_MCP_TOKEN` or
+  `--token-file`, with `--session-url` (a session URL or an email address to discover it from). The
+  session is opened at start and the account is named after its username.
+
+### Removed
+
+- `--dev-token` and `--dev-session-url`, replaced by the static token options above.
 
 ### Fixed
 
