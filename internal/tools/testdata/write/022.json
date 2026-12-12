@@ -32,7 +32,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sbu",
+          "state": "sba",
           "list": [
             {
               "id": "eaaaaab",
@@ -50,6 +50,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

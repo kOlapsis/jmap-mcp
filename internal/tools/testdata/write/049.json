@@ -64,12 +64,12 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "scy",
+          "queryState": "sby",
           "canCalculateChanges": true,
           "position": 0,
           "ids": [
-            "baaaaaai",
-            "beaaaaaj"
+            "beaaaaaj",
+            "baaaaaai"
           ],
           "total": 2
         },
@@ -79,36 +79,8 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "scy",
+          "state": "sby",
           "list": [
-            {
-              "id": "baaaaaai",
-              "threadId": "i",
-              "mailboxIds": {
-                "e": true
-              },
-              "keywords": {
-                "$seen": true
-              },
-              "receivedAt": "2026-10-23T22:17:45Z",
-              "from": [
-                {
-                  "name": "alice@example.test",
-                  "email": "alice@example.test"
-                }
-              ],
-              "to": [
-                {
-                  "name": "Bob",
-                  "email": "bob@example.test"
-                }
-              ],
-              "subject": "Lunch?",
-              "preview": "Noon?",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 320
-            },
             {
               "id": "beaaaaaj",
               "threadId": "j",
@@ -116,9 +88,10 @@
                 "e": true
               },
               "keywords": {
+                "$hasnoattachment": true,
                 "$seen": true
               },
-              "receivedAt": "2026-10-23T22:17:45Z",
+              "receivedAt": "2026-12-12T09:09:54Z",
               "from": [
                 {
                   "name": "alice@example.test",
@@ -135,7 +108,36 @@
               "preview": "Hello",
               "hasAttachment": false,
               "attachments": [],
-              "size": 323
+              "size": 318
+            },
+            {
+              "id": "baaaaaai",
+              "threadId": "i",
+              "mailboxIds": {
+                "e": true
+              },
+              "keywords": {
+                "$hasnoattachment": true,
+                "$seen": true
+              },
+              "receivedAt": "2026-12-12T09:09:54Z",
+              "from": [
+                {
+                  "name": "alice@example.test",
+                  "email": "alice@example.test"
+                }
+              ],
+              "to": [
+                {
+                  "name": "Bob",
+                  "email": "bob@example.test"
+                }
+              ],
+              "subject": "Lunch?",
+              "preview": "Noon?",
+              "hasAttachment": false,
+              "attachments": [],
+              "size": 316
             }
           ],
           "notFound": []
@@ -143,6 +145,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

@@ -27,8 +27,8 @@
         "SieveScript/set",
         {
           "accountId": "c",
-          "oldState": "sda",
-          "newState": "sde",
+          "oldState": "sai",
+          "newState": "sam",
           "destroyed": [
             "c"
           ]
@@ -36,6 +36,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

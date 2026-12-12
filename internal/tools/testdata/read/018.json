@@ -37,7 +37,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sa2",
+          "state": "sai",
           "list": [
             {
               "id": "uaaaaaf",
@@ -62,6 +62,6 @@
         "0"
       ]
     ],
-    "sessionState": "458db01a"
+    "sessionState": "25d87d61"
   }
 }

@@ -34,22 +34,25 @@ func TestStalwartLocalAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.browser = func(u string) error {
-		go func() {
-			redirect, err := sw.Authorize(u, alice, "alice-password-1")
+	browser := func(user, password string) func(string) error {
+		return func(u string) error {
+			redirect, err := sw.Authorize(u, user, password)
 			if err != nil {
-				t.Error(err)
-				return
+				return err
 			}
-			resp, err := http.Get(redirect)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			resp.Body.Close()
-		}()
-		return nil
+			// The callback handler is served by browserFlow after this function returns.
+			go func() {
+				resp, err := http.Get(redirect)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				resp.Body.Close()
+			}()
+			return nil
+		}
 	}
+	m.browser = browser(alice, "alice-password-1")
 	b := &backend{cfg: cfg, log: log, mgr: m}
 	srv := tools.New(tools.Options{Backend: b, Connector: m, Mode: "stdio"})
 	m.onChange = func() { srv.Sync(ctx) }
@@ -80,16 +83,8 @@ func TestStalwartLocalAccounts(t *testing.T) {
 		t.Fatalf("optional tools not registered after connecting: %d tools", len(tl.Tools))
 	}
 
-	// Device flow.
-	msg, err := m.Connect(ctx, bob, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	code := regexp.MustCompile(`code ([A-Z0-9-]+)`).FindStringSubmatch(msg)
-	if code == nil {
-		t.Fatalf("no user code in %q", msg)
-	}
-	if err := sw.ApproveDevice(code[1], bob, "bob-password-1"); err != nil {
+	m.browser = browser(bob, "bob-password-1")
+	if _, err := m.Connect(ctx, bob, false); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(30 * time.Second)
@@ -99,7 +94,7 @@ func TestStalwartLocalAccounts(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("device flow did not complete: %d accounts", len(accts))
+			t.Fatalf("second browser flow did not complete: %d accounts", len(accts))
 		}
 		time.Sleep(time.Second)
 	}
@@ -151,6 +146,45 @@ func hasTool(l *mcp.ListToolsResult, name string) bool {
 		}
 	}
 	return false
+}
+
+func TestStalwartDeviceFlow(t *testing.T) {
+	keyring.MockInit()
+	sw := testenv.Start(t)
+	user := sw.CreateUser(t, "alice", "alice-password-1")
+	const clientID = "jmap-mcp-device-test"
+	sw.CreateDeviceClient(t, clientID, loopbackURI)
+	cfg := &config.Config{DataDir: t.TempDir(), Net: sw.Net(), ClientID: clientID,
+		Args: []string{"add", "https://" + testenv.Host + "/jmap/session"}}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx := t.Context()
+	if _, err := AddClient(ctx, cfg, log); err != nil {
+		t.Fatal(err)
+	}
+	m, err := newManager(cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	msg, err := m.Connect(ctx, user, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := regexp.MustCompile(`code ([A-Z0-9-]+)`).FindStringSubmatch(msg)
+	if code == nil {
+		t.Fatalf("no user code in %q", msg)
+	}
+	if err := sw.ApproveDevice(code[1], user, "alice-password-1"); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+		accts, _ := m.Accounts(ctx)
+		if len(accts) == 1 && accts[0].Email == user {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatal("device flow did not complete")
 }
 
 func TestStalwartExternalIdP(t *testing.T) {

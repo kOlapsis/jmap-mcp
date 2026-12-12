@@ -65,7 +65,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "scq",
+          "state": "sbu",
           "list": [
             {
               "id": "beaaaaaj",
@@ -74,10 +74,11 @@
                 "d": true
               },
               "keywords": {
+                "$hasnoattachment": true,
                 "$draft": true,
                 "$seen": true
               },
-              "receivedAt": "2026-10-23T22:17:45Z",
+              "receivedAt": "2026-12-12T09:09:54Z",
               "sentAt": "2026-10-20T12:00:00Z",
               "from": [
                 {
@@ -97,14 +98,14 @@
               "sender": null,
               "subject": "Draft then send",
               "messageId": [
-                "18e148859d5120cc.15d3d1703e85e42a.96a79152cd4c94c@mail.example.test"
+                "18f0768bf1865356.558693423eb0040.b0d417abf3c1db72@example.test"
               ],
               "inReplyTo": null,
               "references": null,
               "textBody": [
                 {
                   "partId": "0",
-                  "blobId": "cgdanjla1cx777mu2dtnlrztliaid2yygwirlpwuoitygusfwm9x7aqabg3aebi",
+                  "blobId": "cfp1kkoyvevxjn9n3vp1tw3nhrrxizvtevmqjj09dlfi1wf2thng2aqabg2qebi",
                   "size": 5,
                   "name": null,
                   "type": "text/plain",
@@ -116,7 +117,7 @@
               "htmlBody": [
                 {
                   "partId": "0",
-                  "blobId": "cgdanjla1cx777mu2dtnlrztliaid2yygwirlpwuoitygusfwm9x7aqabg3aebi",
+                  "blobId": "cfp1kkoyvevxjn9n3vp1tw3nhrrxizvtevmqjj09dlfi1wf2thng2aqabg2qebi",
                   "size": 5,
                   "name": null,
                   "type": "text/plain",
@@ -133,7 +134,7 @@
                   "value": "Hello"
                 }
               },
-              "size": 323,
+              "size": 318,
               "hasAttachment": false,
               "preview": "Hello"
             }
@@ -143,6 +144,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

@@ -64,7 +64,7 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sbe",
+          "queryState": "saq",
           "canCalculateChanges": true,
           "position": 0,
           "ids": [
@@ -78,7 +78,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sbe",
+          "state": "saq",
           "list": [
             {
               "id": "eaaaaab",
@@ -87,6 +87,7 @@
                 "c": true
               },
               "keywords": {
+                "$hasnoattachment": true,
                 "$flagged": true,
                 "$seen": true
               },
@@ -115,6 +116,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }
