@@ -242,7 +242,7 @@ func TestStalwartExternalIdP(t *testing.T) {
 	if err != nil || !strings.Contains(msg, "connected") {
 		t.Fatalf("connect with the static client: %q %v", msg, err)
 	}
-	if s := idp.Scopes(); len(s) != 1 || s[0] != "openid email offline_access" {
+	if s := idp.Scopes(); len(s) != 1 || s[0] != testenv.IdPScopes {
 		t.Fatalf("requested scopes %q", s)
 	}
 	m.Close()
