@@ -336,6 +336,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--public-url` | from `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Prefix` | Public base URL of the bridge. |
 | `--log-level` | `info` | `debug`, `info`, `warn` or `error`. Logs never contain secrets, codes or email bodies. |
 | `--enable-send` | `false` | Register `send_email`. |
+| `--read-only` | `false` | Register only the tools that read email (`list_accounts`, `list_mailboxes`, `search_emails`, `get_email`, `get_thread`, `get_attachment`, `list_identities`), plus `connect_account` in local mode. It removes every tool that changes the mailbox, including `send_email` whatever `--enable-send` says. |
 | `--stateless` | `false` | Use stateless MCP Streamable HTTP transport (`serve`) instead of stateful sessions. POST-only; GET and DELETE return 405. |
 | `--allow-private-networks` | `false` | Allow mail servers on private or loopback addresses (for example on the same LAN). It disables part of the SSRF protection. |
 | `--session-url` | | Local mode with a static token: JMAP session URL, or an email address to discover it from. |

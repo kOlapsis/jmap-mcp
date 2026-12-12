@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
 - Static bearer token for the local mode, such as a Stalwart API key: `JMAP_MCP_TOKEN` or
   `--token-file`, with `--session-url` (a session URL or an email address to discover it from). The
   session is opened at start and the account is named after its username.
+- `--read-only` (`JMAP_MCP_READ_ONLY`) registers only the tools that read email, in both modes:
+  no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules, whatever
+  `--enable-send` says. The server instructions, the consent page and the status resource say so.
 
 ### Removed
 

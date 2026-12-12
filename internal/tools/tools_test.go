@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,4 +125,50 @@ func TestVacationChangeNeedsConfirmation(t *testing.T) {
 	if txt, isErr := call(t, cs, "vacation_response", map[string]any{"enabled": true, "text_body": "secret data"}); !isErr || !strings.Contains(txt, "confirm=true") {
 		t.Fatalf("vacation change without confirmation: %s", txt)
 	}
+}
+
+func TestReadOnly(t *testing.T) {
+	url := testenv.Replay(t, "testdata/read")
+	acct := &Account{Email: "alice@example.test", Client: &jmapc.Client{HTTP: http.DefaultClient, SessionURL: url}}
+	srv := New(Options{Backend: &staticBackend{accounts: []*Account{acct}}, ReadOnly: true, SendEnabled: true})
+	srv.Sync(context.Background()) // connect syncs once more: registration must stay read-only
+	cs := connect(t, srv, nil)
+	const want = "get_attachment,get_email,get_thread,list_accounts,list_identities,list_mailboxes,search_emails"
+	if got := sortedNames(toolNames(t, cs)); got != want {
+		t.Errorf("read-only tools:\n got %s\nwant %s", got, want)
+	}
+	for _, name := range []string{"update_emails", "move_emails", "create_folder", "delete_emails", "create_draft", "send_email", "vacation_response", "sieve_scripts"} {
+		_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
+		if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+			t.Errorf("%s in read-only mode: %v", name, err)
+		}
+	}
+	if got := cs.InitializeResult().Instructions; !strings.Contains(got, "read-only") || strings.Contains(got, "Sending") {
+		t.Errorf("read-only instructions: %s", got)
+	}
+	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "jmap-mcp://status"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Contents[0].Text; !strings.Contains(got, `"read_only": true`) || !strings.Contains(got, `"send_enabled": false`) {
+		t.Errorf("read-only status: %s", got)
+	}
+}
+
+func TestReadWrite(t *testing.T) {
+	url := testenv.Replay(t, "testdata/read")
+	acct := &Account{Email: "alice@example.test", Client: &jmapc.Client{HTTP: http.DefaultClient, SessionURL: url}}
+	cs := connect(t, New(Options{Backend: &staticBackend{accounts: []*Account{acct}}}), nil)
+	if names := toolNames(t, cs); !strings.Contains(names, "update_emails") {
+		t.Errorf("update_emails missing without ReadOnly: %s", names)
+	}
+	if got := cs.InitializeResult().Instructions; strings.Contains(got, "read-only") || !strings.Contains(got, "Sending") {
+		t.Errorf("instructions without ReadOnly: %s", got)
+	}
+}
+
+func sortedNames(names string) string {
+	l := strings.Split(names, ",")
+	slices.Sort(l)
+	return strings.Join(l, ",")
 }

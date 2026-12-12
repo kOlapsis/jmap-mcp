@@ -125,3 +125,17 @@ func TestStatelessFlag(t *testing.T) {
 		}
 	})
 }
+
+func TestReadOnlyFlag(t *testing.T) {
+	t.Setenv(EnvPrefix+"READ_ONLY", "false")
+	if cfg, err := Parse([]string{"serve"}, io.Discard); err != nil || cfg.ReadOnly {
+		t.Fatalf("read-only by default: %v %+v", err, cfg)
+	}
+	if cfg, err := Parse([]string{"serve", "--read-only"}, io.Discard); err != nil || !cfg.ReadOnly {
+		t.Fatalf("flag: %v %+v", err, cfg)
+	}
+	t.Setenv(EnvPrefix+"READ_ONLY", "true")
+	if cfg, err := Parse([]string{"serve"}, io.Discard); err != nil || !cfg.ReadOnly {
+		t.Fatalf("environment: %v %+v", err, cfg)
+	}
+}

@@ -32,7 +32,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}co
 {{if .Details}}<dl>{{range $k, $v := .Details}}<dt>{{$k}}</dt><dd><code>{{$v}}</code></dd>{{end}}</dl>{{end}}{{template "foot"}}{{end}}
 
 {{define "login"}}{{template "head" .}}<h1>Connect your mailbox</h1>
-<p><strong>{{.Client}}</strong> asks to read and organize your email through this bridge{{if .Host}} (it will receive access at <code>{{.Host}}</code>){{end}}.</p>
+<p><strong>{{.Client}}</strong> asks to {{if .ReadOnly}}read{{else}}read and organize{{end}} your email through this bridge{{if .Host}} (it will receive access at <code>{{.Host}}</code>){{end}}.</p>
 <p class="muted">Enter your email address. You will then sign in on your own mail server's page; your password never goes through this bridge or the assistant.</p>
 {{if .Error}}<p class="err">{{.Error}}</p>{{end}}
 <form method="post" action="authorize"><input type="hidden" name="request" value="{{.Request}}">
@@ -82,7 +82,7 @@ func (s *Server) loginPage(w http.ResponseWriter, id string, p *pending, errMsg 
 	if errMsg != "" {
 		status = http.StatusBadRequest
 	}
-	s.render(w, status, "login", map[string]any{"Title": "Connect your mailbox", "Client": name, "Host": host, "Request": id, "Error": errMsg, "Email": p.Email})
+	s.render(w, status, "login", map[string]any{"Title": "Connect your mailbox", "Client": name, "Host": host, "ReadOnly": s.cfg.ReadOnly, "Request": id, "Error": errMsg, "Email": p.Email})
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
