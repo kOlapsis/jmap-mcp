@@ -38,11 +38,11 @@
         "EmailSubmission/set",
         {
           "accountId": "c",
-          "newState": "scu",
+          "newState": "sai",
           "created": {
             "send": {
               "id": "c",
-              "sendAt": "2026-10-23T22:17:45Z",
+              "sendAt": "2026-12-12T09:09:54Z",
               "undoStatus": "pending"
             }
           }
@@ -53,8 +53,8 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "scq",
-          "newState": "scy",
+          "oldState": "sbu",
+          "newState": "sby",
           "updated": {
             "beaaaaaj": null
           }
@@ -62,6 +62,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

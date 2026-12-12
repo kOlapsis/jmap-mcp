@@ -24,18 +24,18 @@
         "Mailbox/get",
         {
           "accountId": "c",
-          "state": "sbe",
+          "state": "saq",
           "list": [
             {
-              "id": "d",
-              "name": "Drafts",
+              "id": "c",
+              "name": "Junk Mail",
               "parentId": null,
-              "role": "drafts",
+              "role": "junk",
               "sortOrder": 0,
               "isSubscribed": true,
-              "totalEmails": 0,
+              "totalEmails": 1,
               "unreadEmails": 0,
-              "totalThreads": 0,
+              "totalThreads": 1,
               "unreadThreads": 0,
               "myRights": {
                 "mayReadItems": true,
@@ -47,55 +47,8 @@
                 "mayRename": true,
                 "maySubmit": true,
                 "mayDelete": true,
-                "mayShare": true
-              }
-            },
-            {
-              "id": "a",
-              "name": "Inbox",
-              "parentId": null,
-              "role": "inbox",
-              "sortOrder": 0,
-              "isSubscribed": true,
-              "totalEmails": 5,
-              "unreadEmails": 5,
-              "totalThreads": 4,
-              "unreadThreads": 4,
-              "myRights": {
-                "mayReadItems": true,
-                "mayAddItems": true,
-                "mayRemoveItems": true,
-                "maySetSeen": true,
-                "maySetKeywords": true,
-                "mayCreateChild": true,
-                "mayRename": true,
-                "maySubmit": true,
-                "mayDelete": true,
-                "mayShare": true
-              }
-            },
-            {
-              "id": "e",
-              "name": "Sent Items",
-              "parentId": null,
-              "role": "sent",
-              "sortOrder": 0,
-              "isSubscribed": true,
-              "totalEmails": 0,
-              "unreadEmails": 0,
-              "totalThreads": 0,
-              "unreadThreads": 0,
-              "myRights": {
-                "mayReadItems": true,
-                "mayAddItems": true,
-                "mayRemoveItems": true,
-                "maySetSeen": true,
-                "maySetKeywords": true,
-                "mayCreateChild": true,
-                "mayRename": true,
-                "maySubmit": true,
-                "mayDelete": true,
-                "mayShare": true
+                "mayShare": true,
+                "maySetMetadata": true
               }
             },
             {
@@ -119,19 +72,45 @@
                 "mayRename": true,
                 "maySubmit": true,
                 "mayDelete": true,
-                "mayShare": true
+                "mayShare": true,
+                "maySetMetadata": true
               }
             },
             {
-              "id": "c",
-              "name": "Junk Mail",
+              "id": "a",
+              "name": "Inbox",
               "parentId": null,
-              "role": "junk",
+              "role": "inbox",
               "sortOrder": 0,
               "isSubscribed": true,
-              "totalEmails": 1,
+              "totalEmails": 5,
+              "unreadEmails": 5,
+              "totalThreads": 4,
+              "unreadThreads": 4,
+              "myRights": {
+                "mayReadItems": true,
+                "mayAddItems": true,
+                "mayRemoveItems": true,
+                "maySetSeen": true,
+                "maySetKeywords": true,
+                "mayCreateChild": true,
+                "mayRename": true,
+                "maySubmit": true,
+                "mayDelete": true,
+                "mayShare": true,
+                "maySetMetadata": true
+              }
+            },
+            {
+              "id": "d",
+              "name": "Drafts",
+              "parentId": null,
+              "role": "drafts",
+              "sortOrder": 0,
+              "isSubscribed": true,
+              "totalEmails": 0,
               "unreadEmails": 0,
-              "totalThreads": 1,
+              "totalThreads": 0,
               "unreadThreads": 0,
               "myRights": {
                 "mayReadItems": true,
@@ -143,7 +122,33 @@
                 "mayRename": true,
                 "maySubmit": true,
                 "mayDelete": true,
-                "mayShare": true
+                "mayShare": true,
+                "maySetMetadata": true
+              }
+            },
+            {
+              "id": "e",
+              "name": "Sent Items",
+              "parentId": null,
+              "role": "sent",
+              "sortOrder": 0,
+              "isSubscribed": true,
+              "totalEmails": 0,
+              "unreadEmails": 0,
+              "totalThreads": 0,
+              "unreadThreads": 0,
+              "myRights": {
+                "mayReadItems": true,
+                "mayAddItems": true,
+                "mayRemoveItems": true,
+                "maySetSeen": true,
+                "maySetKeywords": true,
+                "mayCreateChild": true,
+                "mayRename": true,
+                "maySubmit": true,
+                "mayDelete": true,
+                "mayShare": true,
+                "maySetMetadata": true
               }
             }
           ],
@@ -152,6 +157,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

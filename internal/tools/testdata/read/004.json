@@ -64,15 +64,14 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sa2",
+          "queryState": "sai",
           "canCalculateChanges": true,
           "position": 0,
           "ids": [
             "yaaaaag",
             "uaaaaaf"
           ],
-          "total": 6,
-          "limit": 2
+          "total": 6
         },
         "0"
       ],
@@ -80,7 +79,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sa2",
+          "state": "sai",
           "list": [
             {
               "id": "yaaaaag",
@@ -88,7 +87,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-09T15:00:00Z",
               "from": [
                 {
@@ -114,7 +115,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasattachment": true
+              },
               "receivedAt": "2026-10-08T12:00:00Z",
               "from": [
                 {
@@ -147,6 +150,6 @@
         "1"
       ]
     ],
-    "sessionState": "458db01a"
+    "sessionState": "25d87d61"
   }
 }

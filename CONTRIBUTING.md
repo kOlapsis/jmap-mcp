@@ -20,7 +20,7 @@ go test -tags integration ./...       # against Stalwart in Docker
 golangci-lint run ./...
 ```
 
-Integration tests start a disposable Stalwart container, configure it through its API and run the
+Integration tests start a disposable Stalwart 1.1 container, configure it through its API and run the
 real OAuth flows. Set `JMAP_MCP_KEEP_CONTAINER=1` to keep the container for inspection.
 
 When a change alters the JMAP requests of the read or write scenarios, refresh the recorded

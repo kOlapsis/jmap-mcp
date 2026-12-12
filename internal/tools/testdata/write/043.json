@@ -60,20 +60,20 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "scm",
-          "newState": "scq",
+          "oldState": "sbq",
+          "newState": "sbu",
           "created": {
             "draft": {
               "id": "beaaaaaj",
               "threadId": "j",
-              "blobId": "ccdanjla1cx777mu2dtnlrztliaid2yygwirlpwuoitygusfwm9x7aqabe",
-              "size": 323
+              "blobId": "cbp1kkoyvevxjn9n3vp1tw3nhrrxizvtevmqjj09dlfi1wf2thng2aqabe",
+              "size": 318
             }
           }
         },
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

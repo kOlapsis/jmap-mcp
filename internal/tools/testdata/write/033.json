@@ -65,7 +65,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sca",
+          "state": "sbi",
           "list": [
             {
               "id": "maaaaah",
@@ -74,10 +74,11 @@
                 "d": true
               },
               "keywords": {
+                "$hasattachment": true,
                 "$draft": true,
                 "$seen": true
               },
-              "receivedAt": "2026-10-23T22:17:45Z",
+              "receivedAt": "2026-12-12T09:09:54Z",
               "sentAt": "2026-10-20T12:00:00Z",
               "from": [
                 {
@@ -102,7 +103,7 @@
               "sender": null,
               "subject": "Re: Project kickoff",
               "messageId": [
-                "18e148859ca74932.ec258dc360103609.5ff86f083cdfcca9@mail.example.test"
+                "18f0768bf0d9876b.336e7a5d22f229a.e64601b6e3cade97@example.test"
               ],
               "inReplyTo": [
                 "kickoff-1@example.org"
@@ -113,7 +114,7 @@
               "textBody": [
                 {
                   "partId": "1",
-                  "blobId": "cfyosazhj2vlpuwti731w3dv9rhpx0at7dmwqli3xgwybplh2hsxoaqaa3iajaqb",
+                  "blobId": "chtf1zulijz1kdelhpkz003efg1cuydeqd2nzxeyy0f3jrqt3hyqyaqaa3eajaqb",
                   "size": 130,
                   "name": null,
                   "type": "text/plain",
@@ -125,7 +126,7 @@
               "htmlBody": [
                 {
                   "partId": "1",
-                  "blobId": "cfyosazhj2vlpuwti731w3dv9rhpx0at7dmwqli3xgwybplh2hsxoaqaa3iajaqb",
+                  "blobId": "chtf1zulijz1kdelhpkz003efg1cuydeqd2nzxeyy0f3jrqt3hyqyaqaa3eajaqb",
                   "size": 130,
                   "name": null,
                   "type": "text/plain",
@@ -137,7 +138,7 @@
               "attachments": [
                 {
                   "partId": "2",
-                  "blobId": "cjyosazhj2vlpuwti731w3dv9rhpx0at7dmwqli3xgwybplh2hsxoaqaa1fqogi",
+                  "blobId": "cltf1zulijz1kdelhpkz003efg1cuydeqd2nzxeyy0f3jrqt3hyqyaqaa1bqogi",
                   "size": 21,
                   "name": "agenda.txt",
                   "type": "text/plain",
@@ -153,7 +154,7 @@
                   "value": "See you Friday.\n\nOn Wed, 7 Oct 2026 08:00 UTC, Carol \u003ccarol@example.org\u003e wrote:\n\u003e Can we meet on Friday to start the project?\n"
                 }
               },
-              "size": 990,
+              "size": 982,
               "hasAttachment": true,
               "preview": "See you Friday.\n\nOn Wed, 7 Oct 2026 08:00 UTC, Carol \u003ccarol@example.org\u003e wrote:\n\u003e Can we meet on Friday to start the project?\n"
             }
@@ -163,6 +164,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

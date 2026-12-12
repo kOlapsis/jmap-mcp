@@ -13,7 +13,7 @@
         "SieveScript/validate",
         {
           "accountId": "c",
-          "blobId": "edx9utwusjxu7yxdvtowy2wtrplbbq2ro2ey0zgowhgjscpt1kpicauz79x0mbq"
+          "blobId": "edx9utwusjxu7yxdvtowy2wtrplbbq2ro2ey0zgowhgjscpt1kpicaxtxl7nqbq"
         },
         "0"
       ]
@@ -27,12 +27,12 @@
           "accountId": "c",
           "error": {
             "type": "invalidScript",
-            "description": "Unterminated block at line 1, column 10."
+            "description": "Unterminated block at line 1, column 11."
           }
         },
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

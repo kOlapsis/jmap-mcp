@@ -25,12 +25,12 @@
         "SieveScript/set",
         {
           "accountId": "c",
-          "oldState": "sda",
-          "newState": "sda"
+          "oldState": "sai",
+          "newState": "sai"
         },
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }
