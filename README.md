@@ -299,7 +299,23 @@ the provider as a public client with PKCE S256 and the `authorization_code` and 
 grants, with the redirect address of each mode you use:
 
 - HTTP mode: `https://mcp.example.com/callback`. Then enter the client on the `/admin` page of the
-  bridge, with the authentication method `none` for a public client.
+  bridge, with the authentication method `none` for a public client, or declare it from the command
+  line, without a running bridge, with `--http` and `--public-url` (the command stores the redirect
+  address `<public URL>/callback`, as the page does):
+
+  ```sh
+  jmap-mcp client add --http alice@example.com --public-url https://mcp.example.com \
+    --client-id stalwart-webui
+  ```
+
+  For a confidential client, pass the secret in `JMAP_MCP_CLIENT_SECRET` rather than
+  `--client-secret`, so it stays out of the process list. A public client needs no secret.
+
+  ```sh
+  JMAP_MCP_CLIENT_SECRET=... jmap-mcp client add --http alice@example.com \
+    --public-url https://mcp.example.com --client-id jmap-mcp
+  ```
+
 - Local mode: the loopback address on any port (RFC 8252), `http://127.0.0.1:<port>/callback`.
   Providers usually accept it as a regular expression, for example
   `^http://127[.]0[.]0[.]1:[0-9]+/callback$`. Then run:
@@ -345,7 +361,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--token-file` | | Local mode with a static token: file holding the token, readable only by its owner. `JMAP_MCP_TOKEN` passes the token directly instead. |
 
 Commands: `jmap-mcp` or `jmap-mcp stdio` (local mode), `jmap-mcp serve` (HTTP mode),
-`jmap-mcp client add` (static client for the local mode), `jmap-mcp admin-token`,
+`jmap-mcp client add` (static client, for the local mode or with `--http` for the HTTP mode), `jmap-mcp admin-token`,
 `jmap-mcp healthcheck`, `jmap-mcp version`.
 
 ## Exposed endpoints

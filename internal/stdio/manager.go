@@ -151,13 +151,7 @@ func AddClient(ctx context.Context, cfg *config.Config, log *slog.Logger) (strin
 	if len(cfg.Args) != 2 || cfg.Args[0] != "add" {
 		return "", errors.New("usage: jmap-mcp client add <email address or JMAP session URL> --client-id ID [--client-secret SECRET] [--auth-method none|client_secret_basic|client_secret_post]")
 	}
-	reg := &mailauth.Registration{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, AuthMethod: cfg.ClientAuth, RedirectURIs: []string{loopbackURI}}
-	if reg.AuthMethod == "" {
-		reg.AuthMethod = "none"
-		if reg.ClientSecret != "" {
-			reg.AuthMethod = "client_secret_basic"
-		}
-	}
+	reg := mailauth.NewRegistration(cfg.ClientID, cfg.ClientSecret, cfg.ClientAuth, loopbackURI)
 	m, err := newManager(cfg, log)
 	if err != nil {
 		return "", err

@@ -174,3 +174,37 @@ func TestNameFlag(t *testing.T) {
 		}
 	})
 }
+
+func TestClientHTTPFlags(t *testing.T) {
+	t.Run("flags", func(t *testing.T) {
+		c, err := Parse([]string{"client", "add", "--http", "alice@example.com", "--public-url", "https://mcp.example.com"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.ClientHTTP || c.PublicURL != "https://mcp.example.com" {
+			t.Fatalf("%+v", c)
+		}
+	})
+
+	t.Run("environment", func(t *testing.T) {
+		t.Setenv(EnvPrefix+"HTTP", "true")
+		t.Setenv(EnvPrefix+"CLIENT_SECRET", "s3cret")
+		c, err := Parse([]string{"client", "add", "alice@example.com"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.ClientHTTP || c.ClientSecret != "s3cret" {
+			t.Fatalf("%+v", c)
+		}
+	})
+
+	t.Run("local mode by default", func(t *testing.T) {
+		c, err := Parse([]string{"client", "add", "alice@example.com"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.ClientHTTP {
+			t.Fatal("ClientHTTP = true, want false by default")
+		}
+	})
+}

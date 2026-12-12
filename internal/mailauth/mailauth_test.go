@@ -388,3 +388,24 @@ func TestDiscoverResourceFromProtectedResourceMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		name, clientID, secret, method string
+		wantID, wantMethod             string
+	}{
+		{"public client", "app", "", "", "app", "none"},
+		{"secret defaults to basic", "app", "s3cret", "", "app", "client_secret_basic"},
+		{"explicit method kept", "app", "s3cret", "client_secret_post", "app", "client_secret_post"},
+		{"explicit none kept", "app", "", "none", "app", "none"},
+		{"client ID trimmed", "  app\n", "", "", "app", "none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRegistration(tc.clientID, tc.secret, tc.method, "https://bridge.example.com/callback")
+			if r.ClientID != tc.wantID || r.AuthMethod != tc.wantMethod || r.ClientSecret != tc.secret ||
+				!slices.Equal(r.RedirectURIs, []string{"https://bridge.example.com/callback"}) {
+				t.Fatalf("%+v", r)
+			}
+		})
+	}
+}

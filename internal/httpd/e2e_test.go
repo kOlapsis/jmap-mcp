@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -50,7 +51,7 @@ func newBridge(t *testing.T, resolve map[string]string, stateless ...bool) *brid
 // newBridgeWith starts a bridge whose configuration is adjusted by configure.
 func newBridgeWith(t *testing.T, resolve map[string]string, configure func(*config.Config)) *bridge {
 	t.Helper()
-	n := netguard.Options{AllowPrivate: true, InsecureTLS: true, AllowHTTP: true, Resolve: resolve}
+	n := testNet(resolve)
 	cfg := &config.Config{DataDir: t.TempDir(), Net: n}
 	configure(cfg)
 	srv, err := New(cfg, "test", slog.New(slog.DiscardHandler))
@@ -61,6 +62,16 @@ func newBridgeWith(t *testing.T, resolve map[string]string, configure func(*conf
 	hs := httptest.NewServer(srv.Handler())
 	t.Cleanup(hs.Close)
 	return &bridge{srv: srv, http: hs, net: n}
+}
+
+// newBridgeIn starts a bridge on the data directory dir, which may already hold a store.
+func newBridgeIn(t *testing.T, dir string, resolve map[string]string) *bridge {
+	t.Helper()
+	return newBridgeWith(t, resolve, func(cfg *config.Config) { cfg.DataDir = dir })
+}
+
+func testNet(resolve map[string]string) netguard.Options {
+	return netguard.Options{AllowPrivate: true, InsecureTLS: true, AllowHTTP: true, Resolve: resolve}
 }
 
 func mailResolve(m *fakeMail) map[string]string {
@@ -792,4 +803,123 @@ func TestDisplayName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// addClientConfig returns the configuration of `client add --http alice@example.com` against the data directory dir.
+func addClientConfig(dir string, resolve map[string]string, publicURL string) *config.Config {
+	return &config.Config{DataDir: dir, Net: testNet(resolve), PublicURL: publicURL, Args: []string{"add", "alice@example.com"},
+		ClientID: "static-client", ClientSecret: "static-secret", ClientAuth: "client_secret_basic"}
+}
+
+func TestAddClientHTTPMatchesAdminPage(t *testing.T) {
+	mail := newFakeMail(t)
+	b := newBridge(t, mailResolve(mail))
+	b.srv.cfg.PublicURL = b.http.URL
+	ctx := context.Background()
+
+	form := url.Values{"server": {"alice@example.com"}, "client_id": {"static-client"}, "client_secret": {"static-secret"}, "auth_method": {"client_secret_basic"}}
+	req, _ := http.NewRequest(http.MethodPost, b.http.URL+"/admin", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("admin", b.srv.AdminToken())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("admin save: %d", resp.StatusCode)
+	}
+	fromPage, err := b.srv.st.Host(ctx, mailIssuer, hostKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A fresh data directory, so that only AddClient can have stored what is compared.
+	dir := t.TempDir()
+	issuer, err := AddClient(ctx, addClientConfig(dir, mailResolve(mail), b.http.URL+"/"))
+	if err != nil || issuer != mailIssuer {
+		t.Fatalf("AddClient = %q, %v", issuer, err)
+	}
+	fromCLI := storedHost(t, dir)
+	if !reflect.DeepEqual(fromCLI, fromPage) {
+		t.Fatalf("stored host differs:\ncli  %+v\npage %+v", fromCLI.Registration, fromPage.Registration)
+	}
+	if got := fromCLI.Registration.RedirectURIs; !reflect.DeepEqual(got, []string{b.http.URL + "/callback"}) {
+		t.Fatalf("redirect URIs: %v", got)
+	}
+}
+
+// storedHost returns the static client that AddClient stored in the data directory dir.
+func storedHost(t *testing.T, dir string) *store.Host {
+	t.Helper()
+	srv, err := New(&config.Config{DataDir: dir}, "test", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	h, err := srv.st.Host(context.Background(), mailIssuer, hostKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestAddClientHTTPThenSignIn(t *testing.T) {
+	mail := newFakeMail(t)
+	mail.closedReg = true
+	// The client is declared on an empty data directory, before any bridge runs on it.
+	dir := t.TempDir()
+	if _, err := AddClient(context.Background(), addClientConfig(dir, mailResolve(mail), "https://bridge.example.com")); err != nil {
+		t.Fatal(err)
+	}
+	b := newBridgeIn(t, dir, mailResolve(mail))
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+	if tok := c.login(t); tok["access_token"] == nil {
+		t.Fatal("no token with the declared client")
+	}
+}
+
+func TestAddClientHTTPPublicURL(t *testing.T) {
+	mail := newFakeMail(t)
+	b := newBridge(t, mailResolve(mail))
+	add := func(publicURL string) error {
+		cfg := addClientConfig(b.srv.cfg.DataDir, mailResolve(mail), publicURL)
+		cfg.Net.AllowHTTP = false // the bridge helper allows it, a deployment does not
+		_, err := AddClient(context.Background(), cfg)
+		return err
+	}
+	for name, publicURL := range map[string]string{
+		"missing":     "",
+		"blank":       "  \t ",
+		"no scheme":   "mcp.example.com",
+		"plain http":  "http://mcp.example.com",
+		"query":       "https://mcp.example.com?a=b",
+		"bare query":  "https://mcp.example.com/?",
+		"fragment":    "https://mcp.example.com/#top",
+		"bare #":      "https://mcp.example.com#",
+		"credentials": "https://user:pass@mcp.example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := add(publicURL); err == nil || !strings.Contains(err.Error(), "--public-url") {
+				t.Fatalf("expected an error naming --public-url, got %v", err)
+			}
+			if hosts, _ := b.srv.st.StaticHosts(context.Background(), hostKind); len(hosts) != 0 {
+				t.Fatalf("hosts stored: %v", hosts)
+			}
+		})
+	}
+
+	t.Run("trailing slash", func(t *testing.T) {
+		if err := add(" https://mcp.example.com/base/ "); err != nil {
+			t.Fatal(err)
+		}
+		h, err := b.srv.st.Host(context.Background(), mailIssuer, hostKind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := h.Registration.RedirectURIs; !slices.Equal(got, []string{"https://mcp.example.com/base/callback"}) {
+			t.Fatalf("redirect URIs: %v", got)
+		}
+	})
 }
