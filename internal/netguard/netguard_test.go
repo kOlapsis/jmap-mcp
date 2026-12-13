@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -60,4 +62,19 @@ func TestRedirectToHTTPRefused(t *testing.T) {
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("redirect to http not blocked: %v", err)
 	}
+}
+
+func TestPlainHTTPRefusedBeforeSending(t *testing.T) {
+	var reached atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached.Store(true) }))
+	defer srv.Close()
+	_, err := Options{AllowPrivate: true}.Client(5*time.Second).Post(srv.URL, "text/plain", strings.NewReader("token"))
+	if !errors.Is(err, ErrBlocked) || reached.Load() {
+		t.Fatalf("plain http request not refused before sending: %v (reached %v)", err, reached.Load())
+	}
+	resp, err := Options{AllowPrivate: true, AllowHTTP: true}.Client(5 * time.Second).Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
 }
