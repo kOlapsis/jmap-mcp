@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-16
+
+### Security
+
+- The HTTPS-only guard checked redirect targets only. A JMAP session document naming a plain
+  `http://` API, download or upload URL made the bridge send the mail access token unencrypted.
+  Every outbound request is now checked before it is sent
+  ([GHSA-mhv8-2287-f94v](https://github.com/kOlapsis/jmap-mcp/security/advisories/GHSA-mhv8-2287-f94v)).
+
 ## [0.3.0] - 2026-10-24
 
 ### Added

@@ -73,7 +73,7 @@ func (o Options) CheckURL(raw string) error {
 	return fmt.Errorf("%w: only https URLs are accepted (%s)", ErrBlocked, u.Redacted())
 }
 
-// Client returns an HTTP client enforcing the policy on every connection and redirect.
+// Client returns an HTTP client enforcing the policy on every request, redirect and connection.
 func (o Options) Client(timeout time.Duration) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	if !o.AllowPrivate {
@@ -102,12 +102,29 @@ func (o Options) Client(timeout time.Duration) *http.Client {
 	}
 	return &http.Client{
 		Timeout:   timeout,
-		Transport: tr,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		Transport: &checkedTransport{opts: o, base: tr},
+		CheckRedirect: func(_ *http.Request, via []*http.Request) error { // the transport checks the URL
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("%w: too many redirects", ErrBlocked)
 			}
-			return o.CheckURL(req.URL.String())
+			return nil
 		},
 	}
+}
+
+// checkedTransport runs CheckURL on every request: a JMAP session names URLs that are requested without a redirect.
+type checkedTransport struct {
+	opts Options
+	base http.RoundTripper
+}
+
+// RoundTrip implements http.RoundTripper.
+func (t *checkedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.opts.CheckURL(req.URL.String()); err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, err
+	}
+	return t.base.RoundTrip(req)
 }
