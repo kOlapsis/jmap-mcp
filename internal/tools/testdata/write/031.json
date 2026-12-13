@@ -62,7 +62,7 @@
               ],
               "attachments": [
                 {
-                  "blobId": "ed3eazvl0knf0fcockeihpvgucularrlciappke97lmpahza2rqd7auz79x0mbq",
+                  "blobId": "ed3eazvl0knf0fcockeihpvgucularrlciappke97lmpahza2rqd7axsxl7nqbq",
                   "name": "agenda.txt",
                   "type": "text/plain",
                   "disposition": "attachment"
@@ -81,20 +81,20 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sby",
-          "newState": "sca",
+          "oldState": "sbe",
+          "newState": "sbi",
           "created": {
             "draft": {
               "id": "maaaaah",
               "threadId": "d",
-              "blobId": "cbyosazhj2vlpuwti731w3dv9rhpx0at7dmwqli3xgwybplh2hsxoaqaa2",
-              "size": 990
+              "blobId": "cdtf1zulijz1kdelhpkz003efg1cuydeqd2nzxeyy0f3jrqt3hyqyaqaa2",
+              "size": 982
             }
           }
         },
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

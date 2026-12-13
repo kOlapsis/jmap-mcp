@@ -66,7 +66,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sa2",
+          "state": "sai",
           "list": [
             {
               "id": "maaaaad",
@@ -74,7 +74,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-07T08:00:00Z",
               "sentAt": "2026-10-07T08:00:00Z",
               "from": [
@@ -146,7 +148,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-07T09:30:00Z",
               "sentAt": "2026-10-07T09:30:00Z",
               "from": [
@@ -222,6 +226,6 @@
         "0"
       ]
     ],
-    "sessionState": "458db01a"
+    "sessionState": "25d87d61"
   }
 }

@@ -25,11 +25,11 @@ import (
 )
 
 // Image is the Stalwart image used by the integration tests.
-const Image = "stalwartlabs/stalwart:v0.16.27"
+const Image = "stalwartlabs/stalwart:v1.1.1"
 
 // Host and Domain are the names Stalwart is configured with; the tests map them to the container.
 const (
-	Host   = "mail.example.test"
+	Host   = Domain
 	Domain = "example.test"
 )
 
@@ -68,7 +68,7 @@ func Start(t testing.TB) *Stalwart {
 	waitFor(t, func() error {
 		return s.call("http://"+bootAddr+"/jmap", "admin", bootPass, []any{
 			[]any{"x:Bootstrap/set", map[string]any{"update": map[string]any{"singleton": map[string]any{
-				"serverHostname": Host, "defaultDomain": Domain, "requestTlsCertificate": false, "generateDkimKeys": false,
+				"defaultHostname": Host, "defaultDomain": Domain, "requestTlsCertificate": false, "generateDkimKeys": false,
 			}}}, "0"},
 		}, &setup)
 	})
@@ -107,7 +107,7 @@ func (s *Stalwart) restart(t testing.TB) {
 func (s *Stalwart) UseIdP(t testing.TB, p *IdP) {
 	t.Helper()
 	res := s.JMAP(t, s.AdminUser, s.AdminPass, []any{[]any{"x:Directory/set", map[string]any{"create": map[string]any{"d": map[string]any{
-		"@type": "Oidc", "description": "test IdP", "issuerUrl": p.Issuer, "requireAudience": p.ClientID, "claimUsername": "email",
+		"@type": "Oidc", "description": "test IdP", "issuerUrl": p.Issuer, "acceptedAudiences": map[string]bool{p.ClientID: true}, "claimUsername": "email",
 	}}}, "d"}})
 	var dir struct {
 		Created map[string]struct {
@@ -147,9 +147,7 @@ func (s *Stalwart) Net() netguard.Options {
 	if s.front != "" {
 		addr = s.front
 	}
-	n := netguard.Options{AllowPrivate: true, InsecureTLS: true, Resolve: map[string]string{
-		Host + ":443": addr, Domain + ":443": addr,
-	}}
+	n := netguard.Options{AllowPrivate: true, InsecureTLS: true, Resolve: map[string]string{Host + ":443": addr}}
 	if s.idp != nil {
 		n.AllowHTTP = true
 		n.Resolve[s.idp.hostPort] = s.idp.addr
@@ -176,6 +174,23 @@ func (s *Stalwart) CreateUser(t testing.TB, name, password string) string {
 		t.Fatalf("create user %s: %s", name, res[0][1])
 	}
 	return name + "@" + Domain
+}
+
+// CreateDeviceClient provisions a public client with the device grant enabled.
+func (s *Stalwart) CreateDeviceClient(t testing.TB, id, redirect string) {
+	t.Helper()
+	res := s.JMAP(t, s.AdminUser, s.AdminPass, []any{
+		[]any{"x:OAuthClient/set", map[string]any{"create": map[string]any{"c": map[string]any{
+			"clientId": id, "description": "jmap-mcp integration test",
+			"redirectUris": map[string]bool{redirect: true},
+			"grantTypes":   map[string]bool{"deviceCode": true, "refreshToken": true},
+			"scopes":       map[string]bool{"mail": true},
+		}}}, "o"},
+	})
+	var out struct{ Created map[string]json.RawMessage }
+	if json.Unmarshal(res[0][1], &out) != nil || len(out.Created) != 1 {
+		t.Fatalf("create device client: %s", res[0][1])
+	}
 }
 
 // JMAP sends a raw JMAP request as user with basic authentication.
@@ -275,34 +290,22 @@ func (s *Stalwart) Authorize(authURL, user, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	q := u.Query()
 	body := map[string]any{
 		"type": "authCode", "accountName": user, "accountSecret": password,
-		"clientId": q.Get("client_id"), "redirectUri": q.Get("redirect_uri"), "scope": q.Get("scope"),
-		"codeChallenge": q.Get("code_challenge"), "codeChallengeMethod": q.Get("code_challenge_method"),
-		"state": q.Get("state"), "nonce": q.Get("nonce"),
+		"query": u.RawQuery, "consent": true,
 	}
 	var out struct {
-		Type       string `json:"type"`
-		ClientCode string `json:"client_code"`
-		Iss        string `json:"iss"`
+		Type     string `json:"type"`
+		Location string `json:"location"`
+		Error    string `json:"error"`
 	}
 	if err := s.post("/api/auth", body, &out); err != nil {
 		return "", err
 	}
-	if out.ClientCode == "" {
-		return "", fmt.Errorf("stalwart login: %s", out.Type)
+	if out.Type != "authenticated" || out.Location == "" {
+		return "", fmt.Errorf("stalwart login: %s (%s)", out.Type, out.Error)
 	}
-	ru, err := url.Parse(q.Get("redirect_uri"))
-	if err != nil {
-		return "", err
-	}
-	rq := ru.Query()
-	rq.Set("code", out.ClientCode)
-	rq.Set("state", q.Get("state"))
-	rq.Set("iss", out.Iss)
-	ru.RawQuery = rq.Encode()
-	return ru.String(), nil
+	return out.Location, nil
 }
 
 // ApproveDevice enters a device-flow user code as user.
@@ -310,7 +313,7 @@ func (s *Stalwart) ApproveDevice(userCode, user, password string) error {
 	var out struct {
 		Type string `json:"type"`
 	}
-	if err := s.post("/api/auth", map[string]any{"type": "authDevice", "accountName": user, "accountSecret": password, "code": userCode}, &out); err != nil {
+	if err := s.post("/api/auth", map[string]any{"type": "authDevice", "accountName": user, "accountSecret": password, "code": userCode, "consent": true}, &out); err != nil {
 		return err
 	}
 	if out.Type != "verified" && out.Type != "authenticated" {

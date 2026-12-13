@@ -65,7 +65,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sby",
+          "state": "sbe",
           "list": [
             {
               "id": "maaaaad",
@@ -73,7 +73,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-07T08:00:00Z",
               "sentAt": "2026-10-07T08:00:00Z",
               "from": [
@@ -145,6 +147,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

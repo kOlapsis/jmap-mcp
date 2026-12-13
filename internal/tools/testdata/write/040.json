@@ -82,14 +82,14 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sca",
-          "newState": "sce",
+          "oldState": "sbi",
+          "newState": "sbm",
           "created": {
             "draft": {
               "id": "baaaaaai",
               "threadId": "i",
-              "blobId": "ccn7c1jgzavrcot29mm9nefdhbxt37at2wsdowlhrhshlyi1j1ikwaqaba",
-              "size": 320
+              "blobId": "caxa97zuqbmlmh7twdzjwtbkt3yvzu3jw2y19kr0qgtqjs0rp7damaqaba",
+              "size": 316
             }
           }
         },
@@ -99,11 +99,11 @@
         "EmailSubmission/set",
         {
           "accountId": "c",
-          "newState": "sci",
+          "newState": "sae",
           "created": {
             "send": {
               "id": "b",
-              "sendAt": "2026-10-23T22:17:45Z",
+              "sendAt": "2026-12-12T09:09:54Z",
               "undoStatus": "pending"
             }
           }
@@ -114,8 +114,8 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sce",
-          "newState": "scm",
+          "oldState": "sbm",
+          "newState": "sbq",
           "updated": {
             "baaaaaai": null
           }
@@ -123,6 +123,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

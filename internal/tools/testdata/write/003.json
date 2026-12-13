@@ -64,7 +64,7 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sa2",
+          "queryState": "sai",
           "canCalculateChanges": true,
           "position": 0,
           "ids": [
@@ -78,7 +78,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sa2",
+          "state": "sai",
           "list": [
             {
               "id": "eaaaaab",
@@ -86,7 +86,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-05T09:00:00Z",
               "from": [
                 {
@@ -112,6 +114,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

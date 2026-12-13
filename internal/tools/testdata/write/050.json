@@ -6,8 +6,8 @@
   "request": {
     "using": [
       "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail",
-      "urn:ietf:params:jmap:vacationresponse"
+      "urn:ietf:params:jmap:vacationresponse",
+      "urn:ietf:params:jmap:mail"
     ],
     "methodCalls": [
       [
@@ -44,7 +44,7 @@
         {
           "accountId": "c",
           "oldState": "n",
-          "newState": "sc2",
+          "newState": "sae",
           "updated": {
             "singleton": null
           }
@@ -55,7 +55,7 @@
         "VacationResponse/get",
         {
           "accountId": "c",
-          "state": "sc2",
+          "state": "sae",
           "list": [
             {
               "id": "singleton",
@@ -72,6 +72,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

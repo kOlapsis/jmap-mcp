@@ -16,7 +16,7 @@
           "create": {
             "new": {
               "name": "newsletters",
-              "blobId": "edknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuauz79x0mbq"
+              "blobId": "edknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuaxtxl7nqbq"
             }
           },
           "onSuccessActivateScript": "#new"
@@ -31,12 +31,12 @@
         "SieveScript/set",
         {
           "accountId": "c",
-          "oldState": "sc2",
-          "newState": "sda",
+          "oldState": "sae",
+          "newState": "sai",
           "created": {
             "new": {
               "id": "c",
-              "blobId": "cgksniwutpd9zowz0elqtyj9bd2bmqaxhuw7h0vsqgrsudai1mao7aqfaiafo",
+              "blobId": "chknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuaqfaiafo",
               "isActive": true
             }
           }
@@ -44,6 +44,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

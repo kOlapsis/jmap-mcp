@@ -31,8 +31,8 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sba",
-          "newState": "sbe",
+          "oldState": "sam",
+          "newState": "saq",
           "updated": {
             "eaaaaab": null
           }
@@ -40,6 +40,6 @@
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

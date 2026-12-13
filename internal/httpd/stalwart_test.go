@@ -121,7 +121,7 @@ func TestStalwartExternalIdP(t *testing.T) {
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"role":"inbox"`) {
 		t.Fatalf("list_mailboxes: %v %+v", err, res)
 	}
-	if s := idp.Scopes(); len(s) != 1 || s[0] != "openid email offline_access" {
+	if s := idp.Scopes(); len(s) != 1 || s[0] != testenv.IdPScopes {
 		t.Fatalf("requested scopes %q", s)
 	}
 }

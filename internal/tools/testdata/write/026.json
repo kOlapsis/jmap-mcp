@@ -64,7 +64,7 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sby",
+          "queryState": "sbe",
           "canCalculateChanges": true,
           "position": 0,
           "ids": [
@@ -79,7 +79,7 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sby",
+          "state": "sbe",
           "list": [
             {
               "id": "maaaaad",
@@ -87,7 +87,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-07T08:00:00Z",
               "from": [
                 {
@@ -113,7 +115,9 @@
               "mailboxIds": {
                 "a": true
               },
-              "keywords": {},
+              "keywords": {
+                "$hasnoattachment": true
+              },
               "receivedAt": "2026-10-07T09:30:00Z",
               "from": [
                 {
@@ -139,6 +143,6 @@
         "1"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }

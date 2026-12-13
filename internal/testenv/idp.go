@@ -19,10 +19,15 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kOlapsis/jmap-mcp/internal/mailauth"
 )
 
 // AuthHost is the name of the test OpenID provider.
 const AuthHost = "auth." + Domain
+
+// IdPScopes are the scopes requested from the test provider for JMAP access and refresh.
+const IdPScopes = "openid email " + mailauth.MailScope + " offline_access"
 
 // IdP is a minimal OpenID provider modelled on Authentik (one public client, no dynamic registration, JWT access tokens, rotating refresh tokens) that signs in every user as Email.
 type IdP struct {
@@ -63,7 +68,7 @@ func StartIdP(t testing.TB, clientID, email string) *IdP {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"issuer": p.Issuer, "authorization_endpoint": p.authURL, "token_endpoint": base + "token/", "userinfo_endpoint": base + "userinfo/", "jwks_uri": p.Issuer + "jwks/",
 			"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
-			"scopes_supported": []string{"openid", "email", "profile", "offline_access"}, "subject_types_supported": []string{"public"},
+			"scopes_supported": strings.Fields(IdPScopes), "subject_types_supported": []string{"public"},
 			"token_endpoint_auth_methods_supported": []string{"client_secret_post", "client_secret_basic"},
 			"code_challenge_methods_supported":      []string{"plain", "S256"}, "id_token_signing_alg_values_supported": []string{"RS256"},
 		})
@@ -138,7 +143,7 @@ func (p *IdP) Refreshes() int {
 
 // AccessToken signs an access token for Email with the given audience.
 func (p *IdP) AccessToken(audience string) string {
-	return p.sign(p.claims(audience, "openid email"))
+	return p.sign(p.claims(audience, IdPScopes))
 }
 
 func (p *IdP) token(w http.ResponseWriter, r *http.Request) {

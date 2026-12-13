@@ -31,17 +31,36 @@
         "Mailbox/set",
         {
           "accountId": "c",
-          "oldState": "sbi",
-          "newState": "sbm",
+          "oldState": "sau",
+          "newState": "say",
           "created": {
             "new": {
-              "id": "i"
+              "id": "i",
+              "totalEmails": 0,
+              "unreadEmails": 0,
+              "totalThreads": 0,
+              "unreadThreads": 0,
+              "myRights": {
+                "mayReadItems": true,
+                "mayAddItems": true,
+                "mayRemoveItems": true,
+                "maySetSeen": true,
+                "maySetKeywords": true,
+                "mayCreateChild": true,
+                "mayRename": true,
+                "maySubmit": true,
+                "mayDelete": true,
+                "mayShare": true,
+                "maySetMetadata": true
+              },
+              "role": null,
+              "sortOrder": 0
             }
           }
         },
         "0"
       ]
     ],
-    "sessionState": "606ebb50"
+    "sessionState": "fd3f0c5e"
   }
 }
