@@ -27,7 +27,7 @@ import (
 const AuthHost = "auth." + Domain
 
 // IdPScopes are the scopes requested from the test provider for JMAP access and refresh.
-const IdPScopes = "openid email " + mailauth.MailScope + " offline_access"
+const IdPScopes = "openid profile email " + mailauth.MailScope + " offline_access"
 
 // IdP is a minimal OpenID provider modelled on Authentik (one public client, no dynamic registration, JWT access tokens, rotating refresh tokens) that signs in every user as Email.
 type IdP struct {
@@ -79,12 +79,12 @@ func StartIdP(t testing.TB, clientID, email string) *IdP {
 	})
 	mux.HandleFunc("POST /application/o/token/", p.token)
 	mux.HandleFunc("GET /application/o/userinfo/", func(w http.ResponseWriter, r *http.Request) {
-		if !p.verify(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+		scope, ok := p.verify(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
 			return
 		}
-		c := p.claims(p.ClientID, "")
-		writeJSON(w, http.StatusOK, map[string]any{"sub": c["sub"], "email": c["email"], "email_verified": true, "preferred_username": c["preferred_username"]})
+		writeJSON(w, http.StatusOK, p.userClaims(scope))
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
@@ -143,7 +143,7 @@ func (p *IdP) Refreshes() int {
 
 // AccessToken signs an access token for Email with the given audience.
 func (p *IdP) AccessToken(audience string) string {
-	return p.sign(p.claims(audience, IdPScopes))
+	return p.sign(p.accessClaims(audience, IdPScopes))
 }
 
 func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
@@ -176,9 +176,9 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return
 	}
-	id := p.claims(p.ClientID, "")
+	id := p.claims(p.ClientID, scope)
 	id["nonce"] = nonce
-	resp := map[string]any{"access_token": p.sign(p.claims(p.ClientID, scope)), "token_type": "Bearer", "expires_in": 300, "scope": scope, "id_token": p.sign(id)}
+	resp := map[string]any{"access_token": p.sign(p.accessClaims(p.ClientID, scope)), "token_type": "Bearer", "expires_in": 300, "scope": scope, "id_token": p.sign(id)}
 	if slices.Contains(strings.Fields(scope), "offline_access") {
 		rt := randomString(32)
 		p.refresh[rt] = scope
@@ -187,13 +187,27 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// userClaims are the claims about the user for a grant of scope: preferred_username only with profile, as OpenID Connect releases it.
+func (p *IdP) userClaims(scope string) map[string]any {
+	c := map[string]any{"sub": "user-1", "email": p.Email, "email_verified": true}
+	if slices.Contains(strings.Fields(scope), "profile") {
+		c["preferred_username"] = strings.Split(p.Email, "@")[0]
+	}
+	return c
+}
+
+// claims are the claims of an ID token for a grant of scope.
 func (p *IdP) claims(audience, scope string) map[string]any {
 	now := time.Now()
-	c := map[string]any{"iss": p.Issuer, "sub": "user-1", "aud": audience, "azp": audience, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-		"email": p.Email, "email_verified": true, "preferred_username": strings.Split(p.Email, "@")[0]}
-	if scope != "" {
-		c["scope"] = scope
-	}
+	c := p.userClaims(scope)
+	c["iss"], c["aud"], c["azp"], c["iat"], c["exp"] = p.Issuer, audience, audience, now.Unix(), now.Add(5*time.Minute).Unix()
+	return c
+}
+
+// accessClaims are the claims of an access token, which also names its scope.
+func (p *IdP) accessClaims(audience, scope string) map[string]any {
+	c := p.claims(audience, scope)
+	c["scope"] = scope
 	return c
 }
 
@@ -206,14 +220,25 @@ func (p *IdP) sign(claims map[string]any) string {
 	return in + "." + b64(sig)
 }
 
-func (p *IdP) verify(token string) bool {
+// verify checks an access token's signature and returns its scope.
+func (p *IdP) verify(token string) (string, bool) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return false
+		return "", false
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	return err == nil && rsa.VerifyPKCS1v15(&p.key.PublicKey, crypto.SHA256, sum[:], sig) == nil
+	if err != nil || rsa.VerifyPKCS1v15(&p.key.PublicKey, crypto.SHA256, sum[:], sig) != nil {
+		return "", false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var c struct {
+		Scope string `json:"scope"`
+	}
+	if err != nil || json.Unmarshal(payload, &c) != nil {
+		return "", false
+	}
+	return c.Scope, true
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

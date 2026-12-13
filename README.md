@@ -281,15 +281,16 @@ keeps naming itself in these metadata even with an OIDC directory, so have the r
 provider must be under the same registrable domain as the JMAP host (`mail.example.com` and
 `auth.example.com`).
 
-**Scopes and audience.** jmap-mcp requests `openid`, `email` and `offline_access` when the provider
-advertises them, and the JMAP mail scope when the provider or the JMAP host's RFC 9728 metadata
-advertises it. When that metadata names a `resource` on the JMAP host's own origin, jmap-mcp sends
-it as the [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator in the authorization,
-device and token requests. A provider supporting resource indicators (for example Pocket ID with an
-API for the JMAP server) then issues a token whose audience is the JMAP server and which carries only
-the mail scope granted to jmap-mcp, so jmap-mcp can have its own client instead of reusing the JMAP
-server's web client. The JMAP server finds the account from the `email` claim (`claimUsername: email`
-in Stalwart). The access token must carry an audience the JMAP server expects (`requireAudience` in
+**Scopes and audience.** jmap-mcp requests `openid`, `profile`, `email` and `offline_access` when the
+provider advertises them, and the JMAP mail scope when the provider or the JMAP host's RFC 9728
+metadata advertises it. When that metadata names a `resource` on the JMAP host's own origin,
+jmap-mcp sends it as the [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator in
+the authorization, device and token requests. A provider supporting resource indicators (for example
+Pocket ID with an API for the JMAP server) then issues a token whose audience is the JMAP server and
+which carries only the mail scope granted to jmap-mcp, so jmap-mcp can have its own client instead
+of reusing the JMAP server's web client. The JMAP server finds the account from a claim of the token
+or userinfo: `email` (`claimUsername: email` in Stalwart) or `preferred_username`, which needs
+`profile`. The access token must carry an audience the JMAP server expects (`requireAudience` in
 Stalwart): the resource, or else the client ID the JMAP server is configured for, otherwise the
 server refuses the token.
 

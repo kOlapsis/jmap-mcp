@@ -60,7 +60,7 @@ func TestScopesAndIssuer(t *testing.T) {
 		t.Fatalf("scopes %s", s)
 	}
 	m.ScopesSupported = []string{"openid", "email", "profile", "offline_access"}
-	if s := strings.Join(Scopes(m, nil), " "); s != "openid email offline_access" {
+	if s := strings.Join(Scopes(m, nil), " "); s != "openid profile email offline_access" {
 		t.Fatalf("OpenID provider scopes %s", s)
 	}
 	if CheckIssuer(m, "") != nil {
