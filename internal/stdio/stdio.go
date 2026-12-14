@@ -5,9 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,11 +20,9 @@ import (
 
 	"github.com/mikluko/jmap"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"golang.org/x/oauth2"
 
 	"github.com/kOlapsis/jmap-mcp/internal/config"
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
-	"github.com/kOlapsis/jmap-mcp/internal/mailauth"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
 	"github.com/kOlapsis/jmap-mcp/internal/tools"
 )
@@ -31,10 +33,13 @@ const maxAttachmentFile = 200 << 20
 func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logger) error {
 	b := &backend{cfg: cfg, log: log}
 	var connector tools.Connector
-	if cfg.DevToken != "" {
-		hc := cfg.Net.Client(60 * time.Second)
-		hc.Transport = &mailauth.BearerTransport{Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: cfg.DevToken}), Base: hc.Transport}
-		b.accounts = []*tools.Account{{Email: "dev", Client: &jmapc.Client{HTTP: hc, SessionURL: cfg.DevSessionURL}}}
+	if cfg.Token != "" {
+		acct, err := staticAccount(ctx, cfg, net.DefaultResolver)
+		if err != nil {
+			return err
+		}
+		log.Info("static token account", "account", acct.Email)
+		b.accounts = []*tools.Account{acct}
 	} else {
 		mgr, err := newManager(cfg, log)
 		if err != nil {
@@ -51,6 +56,73 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	srv.Sync(ctx)
 	defer b.cleanup()
 	return srv.Run(ctx, &mcp.StdioTransport{})
+}
+
+// staticAccount builds the single account of a static token. It opens the JMAP session at start,
+// so that a wrong token or URL fails loudly, and names the account after the session's username.
+func staticAccount(ctx context.Context, cfg *config.Config, r jmapc.Resolver) (*tools.Account, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	sessionURL := cfg.SessionURL
+	if !strings.Contains(sessionURL, "://") {
+		u, err := jmapc.DiscoverSession(ctx, cfg.Net.Client(30*time.Second), r, sessionURL)
+		if err != nil {
+			return nil, err
+		}
+		sessionURL = u
+	}
+	origin, err := url.Parse(sessionURL)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil {
+		return nil, errors.New("a static token requires an HTTPS session URL without user info")
+	}
+	hc := cfg.Net.Client(60 * time.Second)
+	hc.Transport = &staticTransport{base: hc.Transport, origin: origin, token: cfg.Token}
+	c := &jmapc.Client{HTTP: hc, SessionURL: sessionURL}
+	s, err := c.Session(ctx)
+	if err != nil {
+		var he *jmapc.HTTPError
+		if errors.Is(err, jmapc.ErrUnauthorized) {
+			return nil, fmt.Errorf("JMAP session %s: the mail server rejected the token (HTTP 401); check that it is current", sessionURL)
+		}
+		if errors.As(err, &he) && he.Status == http.StatusForbidden {
+			return nil, fmt.Errorf("JMAP session %s: the mail server denied session access; check the sign-in permission (\"authenticate\" on Stalwart)", sessionURL)
+		}
+		if he != nil {
+			return nil, fmt.Errorf("JMAP session %s: HTTP %d", sessionURL, he.Status)
+		}
+		return nil, fmt.Errorf("JMAP session %s: %w", sessionURL, err)
+	}
+	name := s.Username
+	if name == "" {
+		name = "token"
+	}
+	return &tools.Account{Email: name, Client: c, Default: true}, nil
+}
+
+// staticTransport checks all requests, including redirects and session-advertised endpoints.
+type staticTransport struct {
+	base   http.RoundTripper
+	origin *url.URL
+	token  string
+}
+
+func (t *staticTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return "443"
+	}
+	if req.URL.Scheme != "https" || req.URL.User != nil ||
+		!strings.EqualFold(req.URL.Hostname(), t.origin.Hostname()) || port(req.URL) != port(t.origin) {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, errors.New("static token request blocked: endpoint is outside the JMAP session origin")
+	}
+	r := req.Clone(req.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	return t.base.RoundTrip(r)
 }
 
 type backend struct {
