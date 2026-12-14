@@ -20,6 +20,10 @@ type fakeMail struct {
 	challenges map[string]string
 	refreshes  int
 	closedReg  bool
+	// resource, when set, is published as RFC 9728 metadata; the resource indicators received are recorded.
+	resource       string
+	authResources  []string
+	tokenResources []string
 }
 
 const mailIssuer = "https://example.com"
@@ -35,6 +39,17 @@ func newFakeMail(t *testing.T) *fakeMail {
 			"code_challenge_methods_supported": []string{"S256"}, "scopes_supported": []string{"urn:ietf:params:oauth:scope:mail", "offline_access"},
 			"token_endpoint_auth_methods_supported": []string{"none", "client_secret_basic"}, "authorization_response_iss_parameter_supported": true,
 		})
+	})
+	mux.HandleFunc("/.well-known/oauth-protected-resource", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		resource := f.resource
+		f.mu.Unlock()
+		if resource == "" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"resource": resource, "authorization_servers": []string{mailIssuer},
+			"scopes_supported": []string{"urn:ietf:params:oauth:scope:mail"}})
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
@@ -55,6 +70,7 @@ func newFakeMail(t *testing.T) *fakeMail {
 		code := "mailcode-" + q.Get("state")[:8]
 		f.mu.Lock()
 		f.challenges[code] = q.Get("code_challenge")
+		f.authResources = append(f.authResources, q.Get("resource"))
 		f.mu.Unlock()
 		u, _ := url.Parse(q.Get("redirect_uri"))
 		u.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {mailIssuer}}.Encode()
@@ -70,6 +86,7 @@ func newFakeMail(t *testing.T) *fakeMail {
 		}
 		switch r.PostFormValue("grant_type") {
 		case "authorization_code":
+			f.tokenResources = append(f.tokenResources, r.PostFormValue("resource"))
 			sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
 			if f.challenges[r.PostFormValue("code")] != base64.RawURLEncoding.EncodeToString(sum[:]) {
 				http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)

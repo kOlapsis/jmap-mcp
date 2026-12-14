@@ -260,6 +260,7 @@ type pending struct {
 	Email         string `json:"email,omitempty"`
 	Issuer        string `json:"issuer,omitempty"`
 	SessionURL    string `json:"session_url,omitempty"`
+	MailResource  string `json:"mail_resource,omitempty"`
 	Verifier      string `json:"verifier,omitempty"`
 	Nonce         string `json:"nonce,omitempty"`
 	Cookie        string `json:"cookie,omitempty"`
@@ -354,7 +355,7 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"Redirect address": callback, "Authorization server": srv.Meta.Issuer})
 		return
 	}
-	p.Email, p.Issuer, p.SessionURL, p.Verifier, p.Nonce = strings.ToLower(email), srv.Meta.Issuer, srv.SessionURL, oauth2.GenerateVerifier(), store.RandomToken("")
+	p.Email, p.Issuer, p.SessionURL, p.MailResource, p.Verifier, p.Nonce = strings.ToLower(email), srv.Meta.Issuer, srv.SessionURL, srv.Resource, oauth2.GenerateVerifier(), store.RandomToken("")
 	p.Cookie = store.RandomToken("")
 	if err := s.st.SaveAuthRequest(r.Context(), id, p, requestTTL); err != nil {
 		s.page(w, http.StatusInternalServerError, "Error", "Please retry.", nil)
@@ -362,8 +363,8 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: authCookie, Value: p.Cookie, Path: "/", MaxAge: int(requestTTL.Seconds()), //nolint:gosec // Secure is off only for a plain-http development URL
 		HttpOnly: true, Secure: strings.HasPrefix(s.base(r), "https://"), SameSite: http.SameSiteLaxMode})
-	cfg := mailauth.Config(h.Meta, h.Registration, callback)
-	http.Redirect(w, r, cfg.AuthCodeURL(id, oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("login_hint", p.Email), oauth2.SetAuthURLParam("nonce", p.Nonce)), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
+	cfg := mailauth.AuthConfig(h.Meta, h.Registration, callback, srv.ResourceScopes)
+	http.Redirect(w, r, cfg.AuthCodeURL(id, append(mailauth.ResourceOptions(p.MailResource), oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("login_hint", p.Email), oauth2.SetAuthURLParam("nonce", p.Nonce))...), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
 }
 
 const authCookie = "jmap_mcp_auth"
@@ -428,7 +429,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := mailauth.Config(h.Meta, h.Registration, s.base(r)+"/callback")
-	tok, err := cfg.Exchange(s.env.Context(r.Context()), q.Get("code"), oauth2.VerifierOption(p.Verifier))
+	tok, err := cfg.Exchange(s.env.Context(r.Context()), q.Get("code"), append(mailauth.ResourceOptions(p.MailResource), oauth2.VerifierOption(p.Verifier))...)
 	var sub string
 	if err == nil {
 		sub, err = mailauth.IDTokenSubject(h.Meta, tok, cfg, p.Nonce)

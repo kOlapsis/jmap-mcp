@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - Optional stateless Streamable HTTP transport for `serve`, enabled with `--stateless` or
   `JMAP_MCP_STATELESS=true`.
+- The RFC 8707 resource indicator: when the JMAP host's RFC 9728 metadata names a resource on its
+  own origin, it is sent in the authorization, device and token requests, and the mail scope is
+  requested when that metadata advertises it. An OpenID provider supporting resource indicators,
+  such as Pocket ID, then issues tokens for the JMAP server with only the mail scope, so jmap-mcp
+  no longer needs to reuse the JMAP server's web client.
 
 ### Fixed
 
