@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -104,11 +105,12 @@ func (s *Stalwart) restart(t testing.TB) {
 }
 
 // UseIdP makes p the account directory of Stalwart, behind a proxy publishing RFC 9728 metadata that name p.
-func (s *Stalwart) UseIdP(t testing.TB, p *IdP) {
+// The directory names accounts from the email claim; directory overrides its settings.
+func (s *Stalwart) UseIdP(t testing.TB, p *IdP, directory map[string]any) {
 	t.Helper()
-	res := s.JMAP(t, s.AdminUser, s.AdminPass, []any{[]any{"x:Directory/set", map[string]any{"create": map[string]any{"d": map[string]any{
-		"@type": "Oidc", "description": "test IdP", "issuerUrl": p.Issuer, "acceptedAudiences": map[string]bool{p.ClientID: true}, "claimUsername": "email",
-	}}}, "d"}})
+	d := map[string]any{"@type": "Oidc", "description": "test IdP", "issuerUrl": p.Issuer, "acceptedAudiences": map[string]bool{p.ClientID: true}, "claimUsername": "email"}
+	maps.Copy(d, directory)
+	res := s.JMAP(t, s.AdminUser, s.AdminPass, []any{[]any{"x:Directory/set", map[string]any{"create": map[string]any{"d": d}}, "d"}})
 	var dir struct {
 		Created map[string]struct {
 			ID string `json:"id"`

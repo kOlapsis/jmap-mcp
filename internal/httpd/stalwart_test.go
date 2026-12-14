@@ -69,7 +69,7 @@ func TestStalwartHTTPMode(t *testing.T) {
 func TestStalwartExternalIdP(t *testing.T) {
 	sw := testenv.Start(t)
 	idp := testenv.StartIdP(t, "stalwart-webui", "alice@"+testenv.Domain)
-	sw.UseIdP(t, idp)
+	sw.UseIdP(t, idp, nil)
 	b := newBridge(t, sw.Net().Resolve)
 	idp.Redirect = regexp.MustCompile("^" + regexp.QuoteMeta(b.http.URL+"/callback") + "$")
 	ctx := context.Background()

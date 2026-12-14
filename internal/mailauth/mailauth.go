@@ -326,10 +326,10 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 	return e.DiscoverAuthServer(ctx, server)
 }
 
-// Scopes returns the scopes to request: openid, email, the JMAP mail scope and offline_access when advertised.
+// Scopes returns the scopes to request: openid, profile, email, the JMAP mail scope and offline_access when advertised.
 func Scopes(m *Meta, resourceScopes []string) []string {
 	var s []string
-	for _, want := range []string{"openid", "email", MailScope, "offline_access"} {
+	for _, want := range []string{"openid", "profile", "email", MailScope, "offline_access"} {
 		if slices.Contains(m.ScopesSupported, want) || (want == MailScope && slices.Contains(resourceScopes, want)) {
 			s = append(s, want)
 		}

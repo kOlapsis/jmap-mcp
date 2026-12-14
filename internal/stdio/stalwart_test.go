@@ -192,7 +192,7 @@ func TestStalwartExternalIdP(t *testing.T) {
 	sw := testenv.Start(t)
 	idp := testenv.StartIdP(t, "stalwart-webui", "alice@"+testenv.Domain)
 	idp.Redirect = regexp.MustCompile(`^http://127[.]0[.]0[.]1:[0-9]+/callback$`)
-	sw.UseIdP(t, idp)
+	sw.UseIdP(t, idp, nil)
 	cfg := &config.Config{DataDir: t.TempDir(), Net: sw.Net()}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx := context.Background()
@@ -214,22 +214,7 @@ func TestStalwartExternalIdP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.browser = func(u string) error {
-		go func() {
-			redirect, err := idp.Authorize(u)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			resp, err := http.Get(redirect)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			resp.Body.Close()
-		}()
-		return nil
-	}
+	m.browser = idpBrowser(t, idp)
 	if _, err := m.Connect(ctx, idp.Email, false); err == nil || !strings.Contains(err.Error(), idp.Issuer+" does not support dynamic client registration") ||
 		!strings.Contains(err.Error(), "jmap-mcp client add "+idp.Email) {
 		t.Fatalf("expected the static client instructions, got %v", err)
@@ -272,5 +257,52 @@ func TestStalwartExternalIdP(t *testing.T) {
 			t.Fatalf("refresh %d: rotated token not saved (%d refreshes, same token %v)", i, idp.Refreshes(), rows[0].Token.RefreshToken == old)
 		}
 		m.Close()
+	}
+}
+
+// idpBrowser signs the user in at the test provider and follows its redirect to the local callback.
+func idpBrowser(t *testing.T, idp *testenv.IdP) func(string) error {
+	return func(u string) error {
+		go func() {
+			redirect, err := idp.Authorize(u)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			resp, err := http.Get(redirect)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			resp.Body.Close()
+		}()
+		return nil
+	}
+}
+
+// The mail server names the account from preferred_username, which the provider releases only under
+// the profile scope; the provider's email address is outside the mail domain, so it cannot stand in.
+func TestStalwartExternalIdPPreferredUsername(t *testing.T) {
+	keyring.MockInit()
+	sw := testenv.Start(t)
+	idp := testenv.StartIdP(t, "stalwart-webui", "alice@elsewhere.test")
+	idp.Redirect = regexp.MustCompile(`^http://127[.]0[.]0[.]1:[0-9]+/callback$`)
+	sw.UseIdP(t, idp, map[string]any{"claimUsername": "preferred_username", "usernameDomain": testenv.Domain})
+	email := "alice@" + testenv.Domain
+	cfg := &config.Config{DataDir: t.TempDir(), Net: sw.Net(), Args: []string{"add", email}, ClientID: idp.ClientID}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx := context.Background()
+	if _, err := AddClient(ctx, cfg, log); err != nil {
+		t.Fatal(err)
+	}
+	m, err := newManager(cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	m.browser = idpBrowser(t, idp)
+	msg, err := m.Connect(ctx, email, false)
+	if err != nil || !strings.Contains(msg, "connected") {
+		t.Fatalf("connect: %q %v (requested scopes %q)", msg, err, idp.Scopes())
 	}
 }

@@ -38,6 +38,10 @@ All notable changes to this project are documented here. The format follows
 - Dynamic client registration with Stalwart 1.x, which refuses the device grant to dynamically
   registered clients: the local mode registers again without it and then signs in through the
   browser only.
+- Sign-in through an OpenID provider when the mail server names accounts from
+  `preferred_username`: the `profile` scope is now requested when the provider advertises it.
+  Without it the provider left the claim out, and Stalwart fell back to the email address and
+  refused the sign-in when its domain wasn't the mail domain.
 
 ## [0.3.0] - 2026-10-24
 
