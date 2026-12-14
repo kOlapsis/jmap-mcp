@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/query",
@@ -56,6 +52,10 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -64,13 +64,13 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sbe",
           "canCalculateChanges": true,
-          "position": 0,
           "ids": [
             "maaaaad",
             "maaaaae"
           ],
+          "position": 0,
+          "queryState": "state-9",
           "total": 2
         },
         "0"
@@ -79,70 +79,70 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sbe",
           "list": [
             {
+              "attachments": [],
+              "from": [
+                {
+                  "email": "carol@example.org",
+                  "name": "Carol"
+                }
+              ],
+              "hasAttachment": false,
               "id": "maaaaad",
-              "threadId": "d",
-              "mailboxIds": {
-                "a": true
-              },
               "keywords": {
                 "$hasnoattachment": true
               },
+              "mailboxIds": {
+                "a": true
+              },
+              "preview": "Can we meet on Friday to start the project?\n",
               "receivedAt": "2026-10-07T08:00:00Z",
-              "from": [
-                {
-                  "name": "Carol",
-                  "email": "carol@example.org"
-                }
-              ],
+              "size": 284,
+              "subject": "Project kickoff",
+              "threadId": "d",
               "to": [
                 {
-                  "name": "Alice",
-                  "email": "alice@example.test"
+                  "email": "alice@example.test",
+                  "name": "Alice"
                 }
-              ],
-              "subject": "Project kickoff",
-              "preview": "Can we meet on Friday to start the project?\n",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 284
+              ]
             },
             {
+              "attachments": [],
+              "from": [
+                {
+                  "email": "alice@example.test",
+                  "name": "Alice"
+                }
+              ],
+              "hasAttachment": false,
               "id": "maaaaae",
-              "threadId": "d",
-              "mailboxIds": {
-                "a": true
-              },
               "keywords": {
                 "$hasnoattachment": true
               },
+              "mailboxIds": {
+                "a": true
+              },
+              "preview": "Friday works for me.\n",
               "receivedAt": "2026-10-07T09:30:00Z",
-              "from": [
-                {
-                  "name": "Alice",
-                  "email": "alice@example.test"
-                }
-              ],
+              "size": 341,
+              "subject": "Re: Project kickoff",
+              "threadId": "d",
               "to": [
                 {
-                  "name": "Carol",
-                  "email": "carol@example.org"
+                  "email": "carol@example.org",
+                  "name": "Carol"
                 }
-              ],
-              "subject": "Re: Project kickoff",
-              "preview": "Friday works for me.\n",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 341
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-9"
         },
         "1"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

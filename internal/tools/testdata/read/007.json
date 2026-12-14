@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Thread/get",
@@ -19,6 +15,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -27,21 +27,21 @@
         "Thread/get",
         {
           "accountId": "c",
-          "state": "sai",
           "list": [
             {
-              "id": "d",
               "emailIds": [
                 "maaaaad",
                 "maaaaae"
-              ]
+              ],
+              "id": "d"
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-2"
         },
         "0"
       ]
     ],
-    "sessionState": "25d87d61"
+    "sessionState": "state-1"
   }
 }

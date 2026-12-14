@@ -4,19 +4,19 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:sieve"
-    ],
     "methodCalls": [
       [
         "SieveScript/validate",
         {
           "accountId": "c",
-          "blobId": "edx9utwusjxu7yxdvtowy2wtrplbbq2ro2ey0zgowhgjscpt1kpicaxtxl7nqbq"
+          "blobId": "edx9utwusjxu7yxdvtowy2wtrplbbq2ro2ey0zgowhgjscpt1kpicaxhvp30qbq"
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:sieve"
     ]
   },
   "response": {
@@ -26,13 +26,13 @@
         {
           "accountId": "c",
           "error": {
-            "type": "invalidScript",
-            "description": "Unterminated block at line 1, column 11."
+            "description": "Unterminated block at line 1, column 11.",
+            "type": "invalidScript"
           }
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

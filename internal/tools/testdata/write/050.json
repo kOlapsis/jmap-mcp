@@ -4,11 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:vacationresponse",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "VacationResponse/set",
@@ -35,6 +30,11 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail",
+      "urn:ietf:params:jmap:vacationresponse"
     ]
   },
   "response": {
@@ -43,8 +43,8 @@
         "VacationResponse/set",
         {
           "accountId": "c",
-          "oldState": "n",
-          "newState": "sae",
+          "newState": "state-10",
+          "oldState": "state-16",
           "updated": {
             "singleton": null
           }
@@ -55,23 +55,23 @@
         "VacationResponse/get",
         {
           "accountId": "c",
-          "state": "sae",
           "list": [
             {
+              "fromDate": null,
+              "htmlBody": null,
               "id": "singleton",
               "isEnabled": true,
-              "fromDate": null,
-              "toDate": "2026-12-01T00:00:00Z",
               "subject": "Away",
               "textBody": "Back on Monday",
-              "htmlBody": null
+              "toDate": "2026-12-01T00:00:00Z"
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-10"
         },
         "1"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

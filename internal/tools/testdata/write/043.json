@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/set",
@@ -52,6 +48,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -60,20 +60,20 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sbq",
-          "newState": "sbu",
           "created": {
             "draft": {
+              "blobId": "cc3oqpzkg9e21zhoo2iiylnhsrlb1n19mfqflq2wcawna2m2evfluaqabe",
               "id": "beaaaaaj",
-              "threadId": "j",
-              "blobId": "cbp1kkoyvevxjn9n3vp1tw3nhrrxizvtevmqjj09dlfi1wf2thng2aqabe",
-              "size": 318
+              "size": 319,
+              "threadId": "j"
             }
-          }
+          },
+          "newState": "state-14",
+          "oldState": "state-13"
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

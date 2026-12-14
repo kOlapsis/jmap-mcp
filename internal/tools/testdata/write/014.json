@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Mailbox/set",
@@ -23,6 +19,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -31,36 +31,36 @@
         "Mailbox/set",
         {
           "accountId": "c",
-          "oldState": "sau",
-          "newState": "say",
           "created": {
             "new": {
               "id": "i",
-              "totalEmails": 0,
-              "unreadEmails": 0,
-              "totalThreads": 0,
-              "unreadThreads": 0,
               "myRights": {
-                "mayReadItems": true,
                 "mayAddItems": true,
-                "mayRemoveItems": true,
-                "maySetSeen": true,
-                "maySetKeywords": true,
                 "mayCreateChild": true,
-                "mayRename": true,
-                "maySubmit": true,
                 "mayDelete": true,
+                "mayReadItems": true,
+                "mayRemoveItems": true,
+                "mayRename": true,
+                "maySetKeywords": true,
+                "maySetMetadata": true,
+                "maySetSeen": true,
                 "mayShare": true,
-                "maySetMetadata": true
+                "maySubmit": true
               },
               "role": null,
-              "sortOrder": 0
+              "sortOrder": 0,
+              "totalEmails": 0,
+              "totalThreads": 0,
+              "unreadEmails": 0,
+              "unreadThreads": 0
             }
-          }
+          },
+          "newState": "state-6",
+          "oldState": "state-5"
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

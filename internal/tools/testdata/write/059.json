@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:sieve"
-    ],
     "methodCalls": [
       [
         "SieveScript/set",
@@ -16,13 +12,17 @@
           "create": {
             "new": {
               "name": "newsletters",
-              "blobId": "edknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuaxtxl7nqbq"
+              "blobId": "edknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuaxhvp30qbq"
             }
           },
           "onSuccessActivateScript": "#new"
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:sieve"
     ]
   },
   "response": {
@@ -31,19 +31,19 @@
         "SieveScript/set",
         {
           "accountId": "c",
-          "oldState": "sae",
-          "newState": "sai",
           "created": {
             "new": {
-              "id": "c",
               "blobId": "chknvyopkkglsxnau2kvit2bdndxgpgwcmnnqftxyistjbirpnwvuaqfaiafo",
+              "id": "c",
               "isActive": true
             }
-          }
+          },
+          "newState": "state-2",
+          "oldState": "state-10"
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

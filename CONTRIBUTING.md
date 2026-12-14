@@ -31,6 +31,10 @@ JMAP_MCP_RECORD=$PWD/internal/tools/testdata/read  go test -tags integration -ru
 JMAP_MCP_RECORD=$PWD/internal/tools/testdata/write go test -tags integration -run TestStalwartWriteTools ./internal/tools
 ```
 
+The recorder replaces state tokens with placeholders and sorts the lists of `*/get` responses by id,
+so a new recording differs from the last one only where the exchanges did. It overwrites files but
+doesn't delete them: remove the old ones first when a change makes fewer exchanges.
+
 ## Pull requests
 
 - One change per pull request, with tests.

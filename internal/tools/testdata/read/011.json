@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/query",
@@ -56,6 +52,10 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -64,12 +64,12 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sai",
           "canCalculateChanges": true,
-          "position": 0,
           "ids": [
             "iaaaaac"
           ],
+          "position": 0,
+          "queryState": "state-2",
           "total": 1
         },
         "0"
@@ -78,42 +78,42 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sai",
           "list": [
             {
+              "attachments": [],
+              "from": [
+                {
+                  "email": "news@example.org",
+                  "name": "News"
+                }
+              ],
+              "hasAttachment": false,
               "id": "iaaaaac",
-              "threadId": "c",
-              "mailboxIds": {
-                "a": true
-              },
               "keywords": {
                 "$hasnoattachment": true
               },
+              "mailboxIds": {
+                "a": true
+              },
+              "preview": " NewsletterHello \u0026 welcome to this week.\nFirst itemSecond item Read more",
               "receivedAt": "2026-10-06T10:00:00Z",
-              "from": [
-                {
-                  "name": "News",
-                  "email": "news@example.org"
-                }
-              ],
+              "size": 457,
+              "subject": "Weekly newsletter",
+              "threadId": "c",
               "to": [
                 {
-                  "name": null,
-                  "email": "alice@example.test"
+                  "email": "alice@example.test",
+                  "name": null
                 }
-              ],
-              "subject": "Weekly newsletter",
-              "preview": " NewsletterHello \u0026 welcome to this week.\nFirst itemSecond item Read more",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 457
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-2"
         },
         "1"
       ]
     ],
-    "sessionState": "25d87d61"
+    "sessionState": "state-1"
   }
 }

@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/query",
@@ -56,6 +52,10 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -64,12 +64,12 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sai",
           "canCalculateChanges": true,
-          "position": 0,
           "ids": [
             "uaaaaaf"
           ],
+          "position": 0,
+          "queryState": "state-2",
           "total": 1
         },
         "0"
@@ -78,33 +78,8 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sai",
           "list": [
             {
-              "id": "uaaaaaf",
-              "threadId": "f",
-              "mailboxIds": {
-                "a": true
-              },
-              "keywords": {
-                "$hasattachment": true
-              },
-              "receivedAt": "2026-10-08T12:00:00Z",
-              "from": [
-                {
-                  "name": "Erin",
-                  "email": "erin@example.org"
-                }
-              ],
-              "to": [
-                {
-                  "name": null,
-                  "email": "alice@example.test"
-                }
-              ],
-              "subject": "Notes and picture",
-              "preview": "See the attached notes.",
-              "hasAttachment": true,
               "attachments": [
                 {
                   "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawsaglq"
@@ -113,14 +88,39 @@
                   "blobId": "cp3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaaxoqiya"
                 }
               ],
-              "size": 711
+              "from": [
+                {
+                  "email": "erin@example.org",
+                  "name": "Erin"
+                }
+              ],
+              "hasAttachment": true,
+              "id": "uaaaaaf",
+              "keywords": {
+                "$hasattachment": true
+              },
+              "mailboxIds": {
+                "a": true
+              },
+              "preview": "See the attached notes.",
+              "receivedAt": "2026-10-08T12:00:00Z",
+              "size": 711,
+              "subject": "Notes and picture",
+              "threadId": "f",
+              "to": [
+                {
+                  "email": "alice@example.test",
+                  "name": null
+                }
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-2"
         },
         "1"
       ]
     ],
-    "sessionState": "25d87d61"
+    "sessionState": "state-1"
   }
 }

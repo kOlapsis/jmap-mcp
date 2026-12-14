@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,10 +54,11 @@ func (s *Stalwart) Login(t testing.TB, email, password string) *jmapc.Client {
 
 // recorder dumps JMAP exchanges to numbered files, to refresh the unit test fixtures.
 type recorder struct {
-	base http.RoundTripper
-	dir  string
-	mu   sync.Mutex
-	n    int
+	base   http.RoundTripper
+	dir    string
+	mu     sync.Mutex
+	n      int
+	states map[string]string // the placeholder written for each state token
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -72,21 +74,89 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	respBody, _ := io.ReadAll(resp.Body)
 	resp.Body = io.NopCloser(bytes.NewReader(respBody))
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.n++
-	n := r.n
-	r.mu.Unlock()
 	ex := Exchange{Method: req.Method, Path: req.URL.Path, Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type")}
 	if json.Valid(reqBody) {
-		ex.Request = reqBody
+		ex.Request = stableRequest(reqBody)
 	} else if len(reqBody) > 0 {
 		ex.RequestBody = reqBody
 	}
 	if strings.Contains(ex.ContentType, "json") && json.Valid(respBody) {
-		ex.Response = respBody
+		ex.Response = r.stable(respBody)
 	} else {
 		ex.Body = respBody
 	}
 	out, _ := json.MarshalIndent(ex, "", "  ")
-	_ = os.WriteFile(filepath.Join(r.dir, fmt.Sprintf("%03d.json", n)), out, 0o644)
+	_ = os.WriteFile(filepath.Join(r.dir, fmt.Sprintf("%03d.json", r.n)), out, 0o644)
 	return resp, nil
+}
+
+// stableRequest sorts the capabilities a request uses, which the client sends in no fixed order.
+// The method calls stay as sent, since the replay matches them byte for byte.
+func stableRequest(body []byte) json.RawMessage {
+	var v map[string]json.RawMessage
+	var using []string
+	if json.Unmarshal(body, &v) != nil || json.Unmarshal(v["using"], &using) != nil {
+		return body
+	}
+	slices.Sort(using)
+	v["using"], _ = json.Marshal(using)
+	out, err := json.Marshal(v)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// stable rewrites what differs between two recordings of the same exchanges: each state token becomes a numbered
+// placeholder, the same for equal tokens, and the lists of */get responses are sorted by id.
+func (r *recorder) stable(body []byte) json.RawMessage {
+	var v map[string]any
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	if d.Decode(&v) != nil {
+		return body
+	}
+	r.placeholders(v, "state", "sessionState") // the session resource's state and every API response's sessionState
+	calls, _ := v["methodResponses"].([]any)
+	for _, c := range calls {
+		c, _ := c.([]any)
+		if len(c) != 3 {
+			continue
+		}
+		if args, ok := c[1].(map[string]any); ok {
+			r.placeholders(args, "state", "oldState", "newState", "queryState")
+			if list, ok := args["list"].([]any); ok {
+				slices.SortStableFunc(list, func(a, b any) int { return strings.Compare(recordID(a), recordID(b)) })
+			}
+		}
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+func (r *recorder) placeholders(m map[string]any, keys ...string) {
+	for _, k := range keys {
+		s, ok := m[k].(string)
+		if !ok || s == "" {
+			continue
+		}
+		if r.states == nil {
+			r.states = map[string]string{}
+		}
+		if _, ok := r.states[s]; !ok {
+			r.states[s] = fmt.Sprintf("state-%d", len(r.states)+1)
+		}
+		m[k] = r.states[s]
+	}
+}
+
+func recordID(v any) string {
+	m, _ := v.(map[string]any)
+	id, _ := m["id"].(string)
+	return id
 }

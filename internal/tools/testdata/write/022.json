@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/get",
@@ -24,6 +20,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -32,24 +32,24 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sba",
           "list": [
             {
-              "id": "eaaaaab",
-              "subject": "Quarterly report",
               "from": [
                 {
-                  "name": "Bob Martin",
-                  "email": "bob@example.org"
+                  "email": "bob@example.org",
+                  "name": "Bob Martin"
                 }
-              ]
+              ],
+              "id": "eaaaaab",
+              "subject": "Quarterly report"
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-8"
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }
