@@ -201,7 +201,8 @@ func (s *Server) status(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp
 		views = append(views, v)
 	}
 	b, err := json.MarshalIndent(map[string]any{
-		"server": "jmap-mcp", "version": s.opts.Version, "mode": s.opts.Mode, "send_enabled": s.opts.SendEnabled, "accounts": views,
+		"server": "jmap-mcp", "version": s.opts.Version, "mode": s.opts.Mode, "send_enabled": s.opts.SendEnabled,
+		"read_only": s.opts.ReadOnly, "accounts": views,
 	}, "", "  ")
 	if err != nil {
 		return nil, err

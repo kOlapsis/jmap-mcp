@@ -40,11 +40,19 @@ type bridge struct {
 
 func newBridge(t *testing.T, resolve map[string]string, stateless ...bool) *bridge {
 	t.Helper()
+	return newBridgeWith(t, resolve, func(cfg *config.Config) {
+		if len(stateless) > 0 {
+			cfg.Stateless = stateless[0]
+		}
+	})
+}
+
+// newBridgeWith starts a bridge whose configuration is adjusted by configure.
+func newBridgeWith(t *testing.T, resolve map[string]string, configure func(*config.Config)) *bridge {
+	t.Helper()
 	n := netguard.Options{AllowPrivate: true, InsecureTLS: true, AllowHTTP: true, Resolve: resolve}
 	cfg := &config.Config{DataDir: t.TempDir(), Net: n}
-	if len(stateless) > 0 {
-		cfg.Stateless = stateless[0]
-	}
+	configure(cfg)
 	srv, err := New(cfg, "test", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -109,10 +117,9 @@ func (b *bridge) authorizeWith(authURL, email string, login func(string) (string
 	return nil, fmt.Errorf("authorization did not complete: %w", err)
 }
 
-func TestEndToEndWithSDKClient(t *testing.T) {
-	mail := newFakeMail(t)
-	b := newBridge(t, mailResolve(mail))
-	ctx := context.Background()
+// sdkSession signs Alice in with the go-sdk OAuth client and opens an MCP session.
+func sdkSession(t *testing.T, b *bridge) *mcp.ClientSession {
+	t.Helper()
 	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
 			RedirectURIs: []string{clientRedirect}, ClientName: "e2e client", TokenEndpointAuthMethod: "none",
@@ -131,12 +138,20 @@ func TestEndToEndWithSDKClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).Connect(ctx,
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).Connect(context.Background(),
 		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", OAuthHandler: h}, nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("connect: %v", err)
 	}
-	defer cs.Close()
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+func TestEndToEndWithSDKClient(t *testing.T) {
+	mail := newFakeMail(t)
+	b := newBridge(t, mailResolve(mail))
+	ctx := context.Background()
+	cs := sdkSession(t, b)
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_mailboxes", Arguments: map[string]any{}})
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"path":"Inbox"`) {
 		t.Fatalf("list_mailboxes: %v %+v", err, res)
@@ -157,30 +172,7 @@ func TestEndToEndWithStatelessSDKClient(t *testing.T) {
 	mail := newFakeMail(t)
 	b := newBridge(t, mailResolve(mail), true)
 	ctx := context.Background()
-	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
-		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			RedirectURIs: []string{clientRedirect}, ClientName: "stateless e2e client", TokenEndpointAuthMethod: "none",
-			GrantTypes: []string{"authorization_code", "refresh_token"},
-		}},
-		RedirectURL:         clientRedirect,
-		RequestRefreshToken: true,
-		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
-			q, err := b.authorize(args.URL, "Alice@example.com")
-			if err != nil {
-				return nil, err
-			}
-			return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}, nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "stateless-e2e", Version: "1"}, nil).Connect(ctx,
-		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", OAuthHandler: h}, nil)
-	if err != nil {
-		t.Fatalf("connect in stateless mode: %v", err)
-	}
-	defer cs.Close()
+	cs := sdkSession(t, b)
 
 	tl, err := cs.ListTools(ctx, nil)
 	if err != nil {
@@ -202,6 +194,24 @@ func TestEndToEndWithStatelessSDKClient(t *testing.T) {
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_mailboxes", Arguments: map[string]any{}})
 	if err != nil || res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"path":"Inbox"`) {
 		t.Fatalf("list_mailboxes in stateless mode: %v %+v", err, res)
+	}
+}
+
+func TestEndToEndReadOnly(t *testing.T) {
+	mail := newFakeMail(t)
+	b := newBridgeWith(t, mailResolve(mail), func(cfg *config.Config) { cfg.ReadOnly, cfg.EnableSend = true, true })
+	cs := sdkSession(t, b)
+	tl, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tl.Tools {
+		if tool.Name == "update_emails" || tool.Name == "send_email" {
+			t.Errorf("%s exposed in read-only HTTP mode", tool.Name)
+		}
+	}
+	if !strings.Contains(cs.InitializeResult().Instructions, "read-only") {
+		t.Errorf("instructions: %s", cs.InitializeResult().Instructions)
 	}
 }
 
@@ -423,6 +433,23 @@ func TestClientIDMetadataDocument(t *testing.T) {
 	}
 	if tok := c.login(t); tok["access_token"] == nil {
 		t.Fatal("no token for a CIMD client")
+	}
+}
+
+func TestConsentPageWordingFollowsReadOnly(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.ReadOnly = readOnly })
+		_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
+		c := &oauthClient{b: b, id: reg["client_id"].(string)}
+		resp, err := http.Get(c.authURL(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if organizes := strings.Contains(string(page), "organize"); organizes == readOnly || !strings.Contains(string(page), "read") {
+			t.Errorf("read-only %v: consent page %s", readOnly, page)
+		}
 	}
 }
 

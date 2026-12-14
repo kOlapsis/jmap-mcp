@@ -68,7 +68,7 @@ func (s *Server) serverFor(r *http.Request) *mcp.Server {
 	s.mu.Lock()
 	srv, ok := s.servers[ti.UserID]
 	if !ok {
-		srv = tools.New(tools.Options{Backend: &userBackend{s: s, user: ti.UserID}, SendEnabled: s.cfg.EnableSend, Mode: "http", Version: s.version, Logger: s.log})
+		srv = tools.New(tools.Options{Backend: &userBackend{s: s, user: ti.UserID}, SendEnabled: s.cfg.EnableSend, ReadOnly: s.cfg.ReadOnly, Mode: "http", Version: s.version, Logger: s.log})
 		s.servers[ti.UserID] = srv
 	}
 	s.mu.Unlock()
