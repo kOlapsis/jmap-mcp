@@ -21,6 +21,9 @@ All notable changes to this project are documented here. The format follows
 - `--read-only` (`JMAP_MCP_READ_ONLY`) registers only the tools that read email, in both modes:
   no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules, whatever
   `--enable-send` says. The server instructions, the consent page and the status resource say so.
+- `--name` (`JMAP_MCP_NAME`) sets the display name MCP clients show for this server: the title in
+  the MCP server info and, in `serve`, the `resource_name` of the protected resource metadata. Without
+  it the names are unchanged.
 
 ### Removed
 

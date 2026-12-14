@@ -139,3 +139,38 @@ func TestReadOnlyFlag(t *testing.T) {
 		t.Fatalf("environment: %v %+v", err, cfg)
 	}
 }
+
+func TestNameFlag(t *testing.T) {
+	t.Run("empty by default", func(t *testing.T) {
+		t.Setenv(EnvPrefix+"NAME", "") // restored after the test
+		os.Unsetenv(EnvPrefix + "NAME")
+		cfg, err := Parse([]string{"serve"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Name != "" {
+			t.Fatalf("Name = %q, want empty by default", cfg.Name)
+		}
+	})
+
+	t.Run("set by flag", func(t *testing.T) {
+		cfg, err := Parse([]string{"serve", "--name", "Mail archive"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Name != "Mail archive" {
+			t.Fatalf("Name = %q, want %q", cfg.Name, "Mail archive")
+		}
+	})
+
+	t.Run("set by environment", func(t *testing.T) {
+		t.Setenv(EnvPrefix+"NAME", "Mail archive")
+		cfg, err := Parse([]string{"serve"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Name != "Mail archive" {
+			t.Fatalf("Name = %q, want %q from environment", cfg.Name, "Mail archive")
+		}
+	})
+}

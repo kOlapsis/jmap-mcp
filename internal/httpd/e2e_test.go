@@ -766,3 +766,30 @@ func TestMailResourceFollowsTheSignIn(t *testing.T) {
 		t.Fatalf("resources sent: authorization %q, token %q", mail.authResources, mail.tokenResources)
 	}
 }
+
+func TestDisplayName(t *testing.T) {
+	for _, tc := range []struct{ name, display, resource, title string }{
+		{"default", "", "JMAP mail (jmap-mcp)", "JMAP mail"},
+		{"configured", "Mail archive", "Mail archive", "Mail archive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBridge(t, mailResolve(newFakeMail(t)))
+			b.srv.cfg.Name = tc.display
+			resp, err := http.Get(b.http.URL + "/.well-known/oauth-protected-resource/mcp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			var prm oauthex.ProtectedResourceMetadata
+			if err := json.NewDecoder(resp.Body).Decode(&prm); err != nil {
+				t.Fatal(err)
+			}
+			if prm.ResourceName != tc.resource {
+				t.Errorf("resource_name = %q, want %q", prm.ResourceName, tc.resource)
+			}
+			if got := sdkSession(t, b).InitializeResult().ServerInfo.Title; got != tc.title {
+				t.Errorf("server info title = %q, want %q", got, tc.title)
+			}
+		})
+	}
+}

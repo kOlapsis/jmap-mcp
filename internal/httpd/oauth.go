@@ -1,6 +1,7 @@
 package httpd
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -35,6 +36,9 @@ func oauthError(w http.ResponseWriter, status int, code, desc string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": desc})
 }
 
+// defaultResourceName is the protected resource name shown by clients when no display name is configured.
+const defaultResourceName = "JMAP mail (jmap-mcp)"
+
 func (s *Server) resource(r *http.Request) string { return s.base(r) + "/mcp" }
 
 func (s *Server) resourceMetadata(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +48,7 @@ func (s *Server) resourceMetadata(w http.ResponseWriter, r *http.Request) {
 		AuthorizationServers:   []string{s.base(r)},
 		ScopesSupported:        []string{mcpScope},
 		BearerMethodsSupported: []string{"header"},
-		ResourceName:           "JMAP mail (jmap-mcp)",
+		ResourceName:           cmp.Or(s.cfg.Name, defaultResourceName),
 	})
 }
 

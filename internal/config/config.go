@@ -21,6 +21,7 @@ type Config struct {
 	DataDir    string
 	Listen     string
 	PublicURL  string
+	Name       string
 	LogLevel   slog.Level
 	EnableSend bool
 	ReadOnly   bool
@@ -58,6 +59,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.DataDir, "data-dir", "", "data directory (default: $XDG_CONFIG_HOME/jmap-mcp or OS equivalent)")
 	str(&c.Listen, "listen", ":8080", "HTTP listen address of serve (default :8080)")
 	str(&c.PublicURL, "public-url", "", "public base URL of the bridge (default: derived from X-Forwarded-* headers)")
+	str(&c.Name, "name", "", "display name shown by MCP clients for this server")
 	str(&level, "log-level", "info", "log level: debug, info (default), warn, error")
 	boolean(&c.EnableSend, "enable-send", "allow sending email (always confirmed by the user)")
 	boolean(&c.ReadOnly, "read-only", "register only the tools that read email: no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules")
