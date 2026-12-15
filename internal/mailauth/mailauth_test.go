@@ -200,7 +200,7 @@ func TestOnlyRejectedRefreshIsUnauthorized(t *testing.T) {
 		if !errors.Is(err, c.want) {
 			t.Errorf("err = %v, want %v", err, c.want)
 		}
-		if c.want == busy && errors.Is(err, jmapc.ErrUnauthorized) {
+		if errors.Is(c.want, busy) && errors.Is(err, jmapc.ErrUnauthorized) {
 			t.Errorf("a database error reported as unauthorized: %v", err)
 		}
 	}
