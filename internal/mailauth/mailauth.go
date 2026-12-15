@@ -497,12 +497,18 @@ func (s *renewingSource) Token() (*oauth2.Token, error) {
 		t, err = s.redeem(s.tok)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w (%w)", jmapc.ErrUnauthorized, err)
+		return nil, err
 	}
 	s.tok = t
 	return t, nil
 }
 
+// redeem reports a failed exchange as ErrUnauthorized; errors of renew itself, such as a busy
+// database, are not a reason to reconnect the account.
 func (s *renewingSource) redeem(t *oauth2.Token) (*oauth2.Token, error) {
-	return s.cfg.TokenSource(s.ctx, t).Token()
+	t, err := s.cfg.TokenSource(s.ctx, t).Token()
+	if err != nil {
+		return nil, fmt.Errorf("%w (%w)", jmapc.ErrUnauthorized, err)
+	}
+	return t, nil
 }
