@@ -45,6 +45,11 @@ All notable changes to this project are documented here. The format follows
 - `get_email`, `get_thread` and the quote of a reply had an empty body for a multipart/alternative
   message whose text/plain part is empty and whose content is only in the HTML part, as some bulk
   senders do. The HTML parts are now converted when a text part is blank.
+- Several local-mode processes sharing a data directory, one per MCP client, signed each other's
+  accounts out: each refreshed the expired mail token with the refresh token it had read at start,
+  and a server rotating refresh tokens, such as Stalwart, saw the reuse and revoked them all. The
+  refresh now goes through the database under its write lock, so one process redeems the refresh
+  token and the others use the token it stored.
 
 ## [0.3.0] - 2026-10-24
 

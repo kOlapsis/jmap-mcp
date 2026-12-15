@@ -48,7 +48,8 @@ func Open(dir string, master []byte) (*Store, error) {
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600); err == nil {
 		f.Close()
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+	// RefreshToken holds the write lock during a token exchange of up to 30 s (mailauth.NewEnv): wait longer.
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(60000)")
 	if err != nil {
 		return nil, err
 	}

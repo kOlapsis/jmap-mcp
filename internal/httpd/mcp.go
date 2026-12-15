@@ -97,10 +97,18 @@ func (s *Server) client(ctx context.Context, a *store.Account) (*jmapc.Client, e
 		return nil, err
 	}
 	id := a.ID
-	c := s.env.Client(mailauth.Config(h.Meta, h.Registration, ""), a.Token, a.SessionURL, func(t *oauth2.Token) {
+	// A single process refreshes here, so the exchange stays outside the database.
+	cur := a.Token
+	c := s.env.Client(mailauth.Config(h.Meta, h.Registration, ""), a.Token, a.SessionURL, func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) {
+		t, err := redeem(cur)
+		if err != nil {
+			return nil, err
+		}
+		cur = t
 		if err := s.st.UpdateToken(context.Background(), id, t); err != nil {
 			s.log.Error("saving refreshed mail token", "err", err)
 		}
+		return t, nil
 	})
 	s.clients[a.ID] = c
 	return c, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -154,9 +155,15 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	e := NewEnv(netguard.Options{AllowPrivate: true, InsecureTLS: true, Resolve: map[string]string{"mail.example.com:443": u.Host}})
 	cfg := &oauth2.Config{ClientID: "c", Endpoint: oauth2.Endpoint{TokenURL: "https://mail.example.com/token", AuthStyle: oauth2.AuthStyleInParams}}
+	stored := &oauth2.Token{AccessToken: "at", RefreshToken: "rt0", Expiry: time.Now().Add(-time.Minute)}
 	var saved []string
-	c := e.Client(cfg, &oauth2.Token{AccessToken: "at", RefreshToken: "rt0", Expiry: time.Now().Add(-time.Minute)}, "https://mail.example.com/session", func(t *oauth2.Token) {
-		saved = append(saved, t.RefreshToken)
+	c := e.Client(cfg, stored, "https://mail.example.com/session", func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) {
+		t, err := redeem(stored)
+		if err == nil {
+			stored = t
+			saved = append(saved, t.RefreshToken)
+		}
+		return t, err
 	})
 	for range 2 {
 		c.Invalidate()
@@ -166,6 +173,36 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 	}
 	if strings.Join(saved, " ") != "rt1 rt2" {
 		t.Fatalf("saved refresh tokens %v", saved)
+	}
+}
+
+// Only a rejected exchange asks the user to reconnect; a failure of renew itself, such as a busy database, does not.
+func TestOnlyRejectedRefreshIsUnauthorized(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":"invalid_grant"}`)
+	}))
+	defer srv.Close()
+	e := NewEnv(netguard.Options{AllowPrivate: true, InsecureTLS: true})
+	cfg := &oauth2.Config{ClientID: "c", Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token", AuthStyle: oauth2.AuthStyleInParams}}
+	expired := &oauth2.Token{AccessToken: "at", RefreshToken: "rt0", Expiry: time.Now().Add(-time.Minute)}
+	busy := errors.New("database is locked")
+	for _, c := range []struct {
+		renew Renew
+		want  error
+	}{
+		{nil, jmapc.ErrUnauthorized},
+		{func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) { return redeem(expired) }, jmapc.ErrUnauthorized},
+		{func(func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) { return nil, busy }, busy},
+	} {
+		_, err := e.Client(cfg, expired, srv.URL+"/session", c.renew).Session(context.Background())
+		if !errors.Is(err, c.want) {
+			t.Errorf("err = %v, want %v", err, c.want)
+		}
+		if c.want == busy && errors.Is(err, jmapc.ErrUnauthorized) {
+			t.Errorf("a database error reported as unauthorized: %v", err)
+		}
 	}
 }
 
