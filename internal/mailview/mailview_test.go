@@ -70,3 +70,51 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("summary: %+v", s)
 	}
 }
+
+func TestBodyTextFallsBackToHTMLWhenTextPartIsEmpty(t *testing.T) {
+	e := &email.Email{
+		TextBody:   []*email.BodyPart{{PartID: "1", Type: "text/plain"}},
+		HTMLBody:   []*email.BodyPart{{PartID: "2", Type: "text/html"}},
+		BodyValues: map[string]*email.BodyValue{"1": {Value: " \r\n", IsTruncated: true}, "2": {Value: "<p>Hello <b>there</b></p>"}},
+	}
+	text, fromHTML, truncated := BodyText(e)
+	if text != "Hello there" || !fromHTML || truncated {
+		t.Fatalf("BodyText = %q, fromHTML %v, truncated %v", text, fromHTML, truncated)
+	}
+}
+
+func TestBodyTextFallsBackToHTMLWithAListFooter(t *testing.T) {
+	// multipart/mixed[multipart/alternative[empty text, html], text footer]
+	e := &email.Email{
+		TextBody:   []*email.BodyPart{{PartID: "1", Type: "text/plain"}, {PartID: "3", Type: "text/plain"}},
+		HTMLBody:   []*email.BodyPart{{PartID: "2", Type: "text/html"}, {PartID: "3", Type: "text/plain"}},
+		BodyValues: map[string]*email.BodyValue{"1": {Value: ""}, "2": {Value: "<p>News</p>", IsTruncated: true}, "3": {Value: "-- footer"}},
+	}
+	text, fromHTML, truncated := BodyText(e)
+	if text != "News\n\n-- footer" || !fromHTML || !truncated {
+		t.Fatalf("BodyText = %q, fromHTML %v, truncated %v", text, fromHTML, truncated)
+	}
+}
+
+func TestBodyTextSkipsBlankPartsOfAPlainMessage(t *testing.T) {
+	parts := []*email.BodyPart{{PartID: "1", Type: "text/plain"}, {PartID: "2", Type: "text/plain"}, {PartID: "3", Type: "text/plain"}}
+	e := &email.Email{
+		TextBody:   parts,
+		HTMLBody:   parts,
+		BodyValues: map[string]*email.BodyValue{"1": {Value: "a"}, "2": {Value: " "}, "3": {Value: "b"}},
+	}
+	if text, fromHTML, _ := BodyText(e); text != "a\n\nb" || fromHTML {
+		t.Fatalf("BodyText = %q, fromHTML %v", text, fromHTML)
+	}
+}
+
+func TestBodyTextPrefersNonEmptyTextPart(t *testing.T) {
+	e := &email.Email{
+		TextBody:   []*email.BodyPart{{PartID: "1", Type: "text/plain"}},
+		HTMLBody:   []*email.BodyPart{{PartID: "2", Type: "text/html"}},
+		BodyValues: map[string]*email.BodyValue{"1": {Value: "plain"}, "2": {Value: "<p>html</p>"}},
+	}
+	if text, fromHTML, _ := BodyText(e); text != "plain" || fromHTML {
+		t.Fatalf("BodyText = %q, fromHTML %v", text, fromHTML)
+	}
+}

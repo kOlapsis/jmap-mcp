@@ -42,6 +42,9 @@ All notable changes to this project are documented here. The format follows
   `preferred_username`: the `profile` scope is now requested when the provider advertises it.
   Without it the provider left the claim out, and Stalwart fell back to the email address and
   refused the sign-in when its domain wasn't the mail domain.
+- `get_email`, `get_thread` and the quote of a reply had an empty body for a multipart/alternative
+  message whose text/plain part is empty and whose content is only in the HTML part, as some bulk
+  senders do. The HTML parts are now converted when a text part is blank.
 
 ## [0.3.0] - 2026-10-24
 

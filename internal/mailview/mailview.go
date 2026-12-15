@@ -189,12 +189,26 @@ func Full(e *email.Email, mailboxes map[jmap.ID]string, maxChars int) Message {
 	return m
 }
 
-// BodyText returns the plain text of an email, converting HTML when no text part exists.
+// BodyText returns the plain text of an email, converting HTML when a text part is missing or blank,
+// as in a multipart/alternative whose text/plain part is empty.
 func BodyText(e *email.Email) (text string, fromHTML, truncated bool) {
 	parts := e.TextBody
-	if len(parts) == 0 {
+	if len(parts) == 0 || hasBlankPart(e, parts) {
 		parts = e.HTMLBody
 	}
+	return joinParts(e, parts)
+}
+
+func hasBlankPart(e *email.Email, parts []*email.BodyPart) bool {
+	for _, p := range parts {
+		if v, ok := e.BodyValues[p.PartID]; ok && strings.TrimSpace(v.Value) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func joinParts(e *email.Email, parts []*email.BodyPart) (text string, fromHTML, truncated bool) {
 	var b strings.Builder
 	for _, p := range parts {
 		v, ok := e.BodyValues[p.PartID]
@@ -207,10 +221,14 @@ func BodyText(e *email.Email) (text string, fromHTML, truncated bool) {
 			s = HTMLToText(s)
 			fromHTML = true
 		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
 		if b.Len() > 0 {
 			b.WriteString("\n\n")
 		}
-		b.WriteString(strings.TrimSpace(s))
+		b.WriteString(s)
 	}
 	return b.String(), fromHTML, truncated
 }

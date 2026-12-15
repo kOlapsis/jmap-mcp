@@ -103,7 +103,7 @@ func (s *Server) registerReadTools() {
 
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "get_email",
-		Description: "Get one email: useful headers, plain-text body (HTML converted when there is no text version, cut to max_body_length with body_truncated set) " +
+		Description: "Get one email: useful headers, plain-text body (HTML converted when the text version is missing or blank, cut to max_body_length with body_truncated set) " +
 			"and the list of attachments (id, name, type, size)." + untrusted,
 		Annotations: readOnly("Read email"),
 	}, handler(s.getEmail))
