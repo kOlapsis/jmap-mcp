@@ -70,3 +70,26 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("summary: %+v", s)
 	}
 }
+
+func TestBodyTextFallsBackToHTMLWhenTextPartIsEmpty(t *testing.T) {
+	e := &email.Email{
+		TextBody:   []*email.BodyPart{{PartID: "1", Type: "text/plain"}},
+		HTMLBody:   []*email.BodyPart{{PartID: "2", Type: "text/html"}},
+		BodyValues: map[string]*email.BodyValue{"1": {Value: " \r\n"}, "2": {Value: "<p>Hello <b>there</b></p>"}},
+	}
+	text, fromHTML, _ := BodyText(e)
+	if text != "Hello there" || !fromHTML {
+		t.Fatalf("BodyText = %q, fromHTML %v", text, fromHTML)
+	}
+}
+
+func TestBodyTextPrefersNonEmptyTextPart(t *testing.T) {
+	e := &email.Email{
+		TextBody:   []*email.BodyPart{{PartID: "1", Type: "text/plain"}},
+		HTMLBody:   []*email.BodyPart{{PartID: "2", Type: "text/html"}},
+		BodyValues: map[string]*email.BodyValue{"1": {Value: "plain"}, "2": {Value: "<p>html</p>"}},
+	}
+	if text, fromHTML, _ := BodyText(e); text != "plain" || fromHTML {
+		t.Fatalf("BodyText = %q, fromHTML %v", text, fromHTML)
+	}
+}
