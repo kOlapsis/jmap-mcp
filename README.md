@@ -44,7 +44,7 @@ converted to text and truncated with an explicit flag.
 | `list_mailboxes` | Mailboxes with role (inbox, sent, drafts, trash, archive, junk), path, total and unread counts. |
 | `list_identities` | Sender identities. Registered when the server announces submission. |
 | `search_emails` | Text, sender, recipient, subject, mailbox, dates, unread, flagged, attachments, size; sort; position and limit. Returns summaries. |
-| `get_email` | Headers, plain-text body (HTML converted when the text part is missing or empty), attachment list. `max_body_length`. |
+| `get_email` | Headers, plain-text body (HTML converted when the text part is missing or blank), attachment list. `max_body_length`. |
 | `get_thread` | A conversation in order, as summaries or full messages. |
 | `get_attachment` | Text and small images inline; otherwise a signed URL valid 15 minutes (HTTP mode) or a private temporary file (local mode). |
 | `update_emails` | Read, unread, flagged, unflagged. |
