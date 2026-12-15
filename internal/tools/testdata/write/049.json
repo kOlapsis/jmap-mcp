@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/query",
@@ -56,6 +52,10 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -64,13 +64,13 @@
         "Email/query",
         {
           "accountId": "c",
-          "queryState": "sby",
           "canCalculateChanges": true,
-          "position": 0,
           "ids": [
             "beaaaaaj",
             "baaaaaai"
           ],
+          "position": 0,
+          "queryState": "state-15",
           "total": 2
         },
         "0"
@@ -79,72 +79,72 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sby",
           "list": [
             {
-              "id": "beaaaaaj",
-              "threadId": "j",
-              "mailboxIds": {
-                "e": true
-              },
+              "attachments": [],
+              "from": [
+                {
+                  "email": "alice@example.test",
+                  "name": "alice@example.test"
+                }
+              ],
+              "hasAttachment": false,
+              "id": "baaaaaai",
               "keywords": {
                 "$hasnoattachment": true,
                 "$seen": true
               },
-              "receivedAt": "2026-12-12T09:09:54Z",
-              "from": [
-                {
-                  "name": "alice@example.test",
-                  "email": "alice@example.test"
-                }
-              ],
+              "mailboxIds": {
+                "e": true
+              },
+              "preview": "Noon?",
+              "receivedAt": "2026-12-14T10:41:26Z",
+              "size": 316,
+              "subject": "Lunch?",
+              "threadId": "i",
               "to": [
                 {
-                  "name": null,
-                  "email": "bob@example.test"
+                  "email": "bob@example.test",
+                  "name": "Bob"
                 }
-              ],
-              "subject": "Draft then send",
-              "preview": "Hello",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 318
+              ]
             },
             {
-              "id": "baaaaaai",
-              "threadId": "i",
-              "mailboxIds": {
-                "e": true
-              },
+              "attachments": [],
+              "from": [
+                {
+                  "email": "alice@example.test",
+                  "name": "alice@example.test"
+                }
+              ],
+              "hasAttachment": false,
+              "id": "beaaaaaj",
               "keywords": {
                 "$hasnoattachment": true,
                 "$seen": true
               },
-              "receivedAt": "2026-12-12T09:09:54Z",
-              "from": [
-                {
-                  "name": "alice@example.test",
-                  "email": "alice@example.test"
-                }
-              ],
+              "mailboxIds": {
+                "e": true
+              },
+              "preview": "Hello",
+              "receivedAt": "2026-12-14T10:41:26Z",
+              "size": 319,
+              "subject": "Draft then send",
+              "threadId": "j",
               "to": [
                 {
-                  "name": "Bob",
-                  "email": "bob@example.test"
+                  "email": "bob@example.test",
+                  "name": null
                 }
-              ],
-              "subject": "Lunch?",
-              "preview": "Noon?",
-              "hasAttachment": false,
-              "attachments": [],
-              "size": 316
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-15"
         },
         "1"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

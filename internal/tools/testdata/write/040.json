@@ -4,11 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail",
-      "urn:ietf:params:jmap:submission"
-    ],
     "methodCalls": [
       [
         "Email/set",
@@ -74,6 +69,11 @@
         },
         "1"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail",
+      "urn:ietf:params:jmap:submission"
     ]
   },
   "response": {
@@ -82,16 +82,16 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sbi",
-          "newState": "sbm",
           "created": {
             "draft": {
+              "blobId": "cchwvt1gjgjzjrak2blylesgmcltdaapxbriscnbo2ucaupjow7sqaqaba",
               "id": "baaaaaai",
-              "threadId": "i",
-              "blobId": "caxa97zuqbmlmh7twdzjwtbkt3yvzu3jw2y19kr0qgtqjs0rp7damaqaba",
-              "size": 316
+              "size": 316,
+              "threadId": "i"
             }
-          }
+          },
+          "newState": "state-12",
+          "oldState": "state-11"
         },
         "0"
       ],
@@ -99,14 +99,14 @@
         "EmailSubmission/set",
         {
           "accountId": "c",
-          "newState": "sae",
           "created": {
             "send": {
               "id": "b",
-              "sendAt": "2026-12-12T09:09:54Z",
+              "sendAt": "2026-12-14T10:41:26Z",
               "undoStatus": "pending"
             }
-          }
+          },
+          "newState": "state-10"
         },
         "1"
       ],
@@ -114,8 +114,8 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sbm",
-          "newState": "sbq",
+          "newState": "state-13",
+          "oldState": "state-12",
           "updated": {
             "baaaaaai": null
           }
@@ -123,6 +123,6 @@
         "1"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

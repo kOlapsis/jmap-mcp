@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/get",
@@ -57,6 +53,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -65,87 +65,31 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sai",
           "list": [
             {
-              "id": "uaaaaaf",
-              "threadId": "f",
-              "mailboxIds": {
-                "a": true
-              },
-              "keywords": {
-                "$hasattachment": true
-              },
-              "receivedAt": "2026-10-08T12:00:00Z",
-              "sentAt": "2026-10-08T12:00:00Z",
-              "from": [
-                {
-                  "name": "Erin",
-                  "email": "erin@example.org"
-                }
-              ],
-              "to": [
-                {
-                  "name": null,
-                  "email": "alice@example.test"
-                }
-              ],
-              "cc": null,
-              "bcc": null,
-              "replyTo": null,
-              "sender": null,
-              "subject": "Notes and picture",
-              "messageId": [
-                "notes-1@example.org"
-              ],
-              "inReplyTo": null,
-              "references": null,
-              "textBody": [
-                {
-                  "partId": "1",
-                  "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawiqefy",
-                  "size": 23,
-                  "name": null,
-                  "type": "text/plain",
-                  "charset": "utf-8",
-                  "disposition": null,
-                  "cid": null
-                }
-              ],
-              "htmlBody": [
-                {
-                  "partId": "1",
-                  "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawiqefy",
-                  "size": 23,
-                  "name": null,
-                  "type": "text/plain",
-                  "charset": "utf-8",
-                  "disposition": null,
-                  "cid": null
-                }
-              ],
               "attachments": [
                 {
-                  "partId": "2",
                   "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawsaglq",
-                  "size": 46,
-                  "name": "notes.txt",
-                  "type": "text/plain",
                   "charset": "utf-8",
+                  "cid": null,
                   "disposition": "attachment",
-                  "cid": null
+                  "name": "notes.txt",
+                  "partId": "2",
+                  "size": 46,
+                  "type": "text/plain"
                 },
                 {
-                  "partId": "3",
                   "blobId": "cp3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaaxoqiya",
-                  "size": 70,
-                  "name": "dot.png",
-                  "type": "image/png",
                   "charset": null,
+                  "cid": null,
                   "disposition": "attachment",
-                  "cid": null
+                  "name": "dot.png",
+                  "partId": "3",
+                  "size": 70,
+                  "type": "image/png"
                 }
               ],
+              "bcc": null,
               "bodyValues": {
                 "1": {
                   "isEncodingProblem": false,
@@ -153,16 +97,72 @@
                   "value": "See the attached notes."
                 }
               },
-              "size": 711,
+              "cc": null,
+              "from": [
+                {
+                  "email": "erin@example.org",
+                  "name": "Erin"
+                }
+              ],
               "hasAttachment": true,
-              "preview": "See the attached notes."
+              "htmlBody": [
+                {
+                  "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawiqefy",
+                  "charset": "utf-8",
+                  "cid": null,
+                  "disposition": null,
+                  "name": null,
+                  "partId": "1",
+                  "size": 23,
+                  "type": "text/plain"
+                }
+              ],
+              "id": "uaaaaaf",
+              "inReplyTo": null,
+              "keywords": {
+                "$hasattachment": true
+              },
+              "mailboxIds": {
+                "a": true
+              },
+              "messageId": [
+                "notes-1@example.org"
+              ],
+              "preview": "See the attached notes.",
+              "receivedAt": "2026-10-08T12:00:00Z",
+              "references": null,
+              "replyTo": null,
+              "sender": null,
+              "sentAt": "2026-10-08T12:00:00Z",
+              "size": 711,
+              "subject": "Notes and picture",
+              "textBody": [
+                {
+                  "blobId": "ch3orsbd1lrpvc1uz1h2irxt0vv9du7f7dukapzudsj7yui3i2ylwaqaawiqefy",
+                  "charset": "utf-8",
+                  "cid": null,
+                  "disposition": null,
+                  "name": null,
+                  "partId": "1",
+                  "size": 23,
+                  "type": "text/plain"
+                }
+              ],
+              "threadId": "f",
+              "to": [
+                {
+                  "email": "alice@example.test",
+                  "name": null
+                }
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-2"
         },
         "0"
       ]
     ],
-    "sessionState": "25d87d61"
+    "sessionState": "state-1"
   }
 }

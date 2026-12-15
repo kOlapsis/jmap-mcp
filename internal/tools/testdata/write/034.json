@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:submission"
-    ],
     "methodCalls": [
       [
         "Identity/get",
@@ -16,6 +12,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:submission"
     ]
   },
   "response": {
@@ -24,24 +24,24 @@
         "Identity/get",
         {
           "accountId": "c",
-          "state": "sae",
           "list": [
             {
-              "id": "b",
-              "name": "alice@example.test",
-              "email": "alice@example.test",
-              "replyTo": null,
               "bcc": null,
-              "textSignature": "",
+              "email": "alice@example.test",
               "htmlSignature": "",
-              "mayDelete": true
+              "id": "b",
+              "mayDelete": true,
+              "name": "alice@example.test",
+              "replyTo": null,
+              "textSignature": ""
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-10"
         },
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

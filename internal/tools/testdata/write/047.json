@@ -4,11 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:submission",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "EmailSubmission/set",
@@ -30,6 +25,11 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail",
+      "urn:ietf:params:jmap:submission"
     ]
   },
   "response": {
@@ -38,14 +38,14 @@
         "EmailSubmission/set",
         {
           "accountId": "c",
-          "newState": "sai",
           "created": {
             "send": {
               "id": "c",
-              "sendAt": "2026-12-12T09:09:54Z",
+              "sendAt": "2026-12-14T10:41:26Z",
               "undoStatus": "pending"
             }
-          }
+          },
+          "newState": "state-2"
         },
         "0"
       ],
@@ -53,8 +53,8 @@
         "Email/set",
         {
           "accountId": "c",
-          "oldState": "sbu",
-          "newState": "sby",
+          "newState": "state-15",
+          "oldState": "state-14",
           "updated": {
             "beaaaaaj": null
           }
@@ -62,6 +62,6 @@
         "0"
       ]
     ],
-    "sessionState": "fd3f0c5e"
+    "sessionState": "state-1"
   }
 }

@@ -4,10 +4,6 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "request": {
-    "using": [
-      "urn:ietf:params:jmap:core",
-      "urn:ietf:params:jmap:mail"
-    ],
     "methodCalls": [
       [
         "Email/get",
@@ -57,6 +53,10 @@
         },
         "0"
       ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:core",
+      "urn:ietf:params:jmap:mail"
     ]
   },
   "response": {
@@ -65,66 +65,10 @@
         "Email/get",
         {
           "accountId": "c",
-          "state": "sai",
           "list": [
             {
-              "id": "iaaaaac",
-              "threadId": "c",
-              "mailboxIds": {
-                "a": true
-              },
-              "keywords": {
-                "$hasnoattachment": true
-              },
-              "receivedAt": "2026-10-06T10:00:00Z",
-              "sentAt": "2026-10-06T10:00:00Z",
-              "from": [
-                {
-                  "name": "News",
-                  "email": "news@example.org"
-                }
-              ],
-              "to": [
-                {
-                  "name": null,
-                  "email": "alice@example.test"
-                }
-              ],
-              "cc": null,
-              "bcc": null,
-              "replyTo": null,
-              "sender": null,
-              "subject": "Weekly newsletter",
-              "messageId": [
-                "news-1@example.org"
-              ],
-              "inReplyTo": null,
-              "references": null,
-              "textBody": [
-                {
-                  "partId": "0",
-                  "blobId": "che9nyo7tkxo3tvzhurpm3npwefyfa32yrvzyv3kppqwj30t1fc22aqaaldadayc",
-                  "size": 259,
-                  "name": null,
-                  "type": "text/html",
-                  "charset": "utf-8",
-                  "disposition": null,
-                  "cid": null
-                }
-              ],
-              "htmlBody": [
-                {
-                  "partId": "0",
-                  "blobId": "che9nyo7tkxo3tvzhurpm3npwefyfa32yrvzyv3kppqwj30t1fc22aqaaldadayc",
-                  "size": 259,
-                  "name": null,
-                  "type": "text/html",
-                  "charset": "utf-8",
-                  "disposition": null,
-                  "cid": null
-                }
-              ],
               "attachments": [],
+              "bcc": null,
               "bodyValues": {
                 "0": {
                   "isEncodingProblem": false,
@@ -132,16 +76,72 @@
                   "value": "\u003chtml\u003e\u003chead\u003e\u003cstyle\u003ep{color:red}\u003c/style\u003e\u003cscript\u003ealert(1)\u003c/script\u003e\u003c/head\u003e\n\u003cbody\u003e\u003ch1\u003eNewsletter\u003c/h1\u003e\u003cp\u003eHello \u0026amp; welcome to \u003cb\u003ethis week\u003c/b\u003e.\u003c/p\u003e\u003cul\u003e\u003cli\u003eFirst item\u003c/li\u003e\u003cli\u003eSecond item\u003c/li\u003e\u003c/ul\u003e\n\u003ca href=\"https://example.org/read\"\u003eRead more\u003c/a\u003e\u003c/body\u003e\u003c/html\u003e\n"
                 }
               },
-              "size": 457,
+              "cc": null,
+              "from": [
+                {
+                  "email": "news@example.org",
+                  "name": "News"
+                }
+              ],
               "hasAttachment": false,
-              "preview": " NewsletterHello \u0026 welcome to this week.\nFirst itemSecond item Read more"
+              "htmlBody": [
+                {
+                  "blobId": "che9nyo7tkxo3tvzhurpm3npwefyfa32yrvzyv3kppqwj30t1fc22aqaaldadayc",
+                  "charset": "utf-8",
+                  "cid": null,
+                  "disposition": null,
+                  "name": null,
+                  "partId": "0",
+                  "size": 259,
+                  "type": "text/html"
+                }
+              ],
+              "id": "iaaaaac",
+              "inReplyTo": null,
+              "keywords": {
+                "$hasnoattachment": true
+              },
+              "mailboxIds": {
+                "a": true
+              },
+              "messageId": [
+                "news-1@example.org"
+              ],
+              "preview": " NewsletterHello \u0026 welcome to this week.\nFirst itemSecond item Read more",
+              "receivedAt": "2026-10-06T10:00:00Z",
+              "references": null,
+              "replyTo": null,
+              "sender": null,
+              "sentAt": "2026-10-06T10:00:00Z",
+              "size": 457,
+              "subject": "Weekly newsletter",
+              "textBody": [
+                {
+                  "blobId": "che9nyo7tkxo3tvzhurpm3npwefyfa32yrvzyv3kppqwj30t1fc22aqaaldadayc",
+                  "charset": "utf-8",
+                  "cid": null,
+                  "disposition": null,
+                  "name": null,
+                  "partId": "0",
+                  "size": 259,
+                  "type": "text/html"
+                }
+              ],
+              "threadId": "c",
+              "to": [
+                {
+                  "email": "alice@example.test",
+                  "name": null
+                }
+              ]
             }
           ],
-          "notFound": []
+          "notFound": [],
+          "state": "state-2"
         },
         "0"
       ]
     ],
-    "sessionState": "25d87d61"
+    "sessionState": "state-1"
   }
 }
