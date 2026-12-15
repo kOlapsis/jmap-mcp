@@ -163,6 +163,55 @@ func (s *Store) UpdateToken(ctx context.Context, accountID string, t *oauth2.Tok
 	return err
 }
 
+// RefreshToken returns the stored token of an account, first replacing it with redeem(token) when it has
+// expired. Every process sharing the database refreshes through here under the database write lock, so a
+// refresh token that the server rotates is redeemed once and the others read its successor.
+func (s *Store) RefreshToken(ctx context.Context, accountID string, redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return nil, err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+		}
+	}()
+	var sealed []byte
+	err = conn.QueryRowContext(ctx, "SELECT token FROM accounts WHERE id = ?", accountID).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	t := &oauth2.Token{}
+	if err := s.Unseal("account:"+accountID, sealed, t); err != nil {
+		return nil, err
+	}
+	if t.Valid() {
+		return t, nil
+	}
+	if t, err = redeem(t); err != nil {
+		return nil, err
+	}
+	if sealed, err = s.Seal("account:"+accountID, t); err != nil {
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, "UPDATE accounts SET token = ?, updated_at = ? WHERE id = ?", sealed, now(), accountID); err != nil {
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return nil, err
+	}
+	done = true
+	return t, nil
+}
+
 // SetDefault marks one account of the user as the default.
 func (s *Store) SetDefault(ctx context.Context, userID, email string) error {
 	tx, err := s.db.BeginTx(ctx, nil)

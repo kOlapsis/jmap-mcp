@@ -97,10 +97,8 @@ func (s *Server) client(ctx context.Context, a *store.Account) (*jmapc.Client, e
 		return nil, err
 	}
 	id := a.ID
-	c := s.env.Client(mailauth.Config(h.Meta, h.Registration, ""), a.Token, a.SessionURL, func(t *oauth2.Token) {
-		if err := s.st.UpdateToken(context.Background(), id, t); err != nil {
-			s.log.Error("saving refreshed mail token", "err", err)
-		}
+	c := s.env.Client(mailauth.Config(h.Meta, h.Registration, ""), a.Token, a.SessionURL, func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) {
+		return s.st.RefreshToken(context.Background(), id, redeem)
 	})
 	s.clients[a.ID] = c
 	return c, nil

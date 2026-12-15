@@ -42,6 +42,11 @@ All notable changes to this project are documented here. The format follows
   `preferred_username`: the `profile` scope is now requested when the provider advertises it.
   Without it the provider left the claim out, and Stalwart fell back to the email address and
   refused the sign-in when its domain wasn't the mail domain.
+- Several local-mode processes sharing a data directory, one per MCP client, signed each other's
+  accounts out: each refreshed the expired mail token with the refresh token it had read at start,
+  and a server rotating refresh tokens, such as Stalwart, saw the reuse and revoked them all. The
+  refresh now goes through the database under its write lock, so one process redeems the refresh
+  token and the others use the token it stored.
 
 ## [0.3.0] - 2026-10-24
 

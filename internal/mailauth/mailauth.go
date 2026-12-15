@@ -433,9 +433,13 @@ func IDTokenSubject(m *Meta, tok *oauth2.Token, cfg *oauth2.Config, nonce string
 	return claims.Subject, nil
 }
 
-// Client returns a JMAP client whose token refreshes transparently; save is called with every new token.
-func (e *Env) Client(cfg *oauth2.Config, tok *oauth2.Token, sessionURL string, save func(*oauth2.Token)) *jmapc.Client {
-	src := &savingSource{src: cfg.TokenSource(e.Context(context.Background()), tok), last: *tok, save: save}
+// Renew returns a valid token once the client's token has expired; redeem exchanges a refresh token
+// at the authorization server.
+type Renew func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error)
+
+// Client returns a JMAP client whose token refreshes transparently, through renew when it is not nil.
+func (e *Env) Client(cfg *oauth2.Config, tok *oauth2.Token, sessionURL string, renew Renew) *jmapc.Client {
+	src := &renewingSource{cfg: cfg, ctx: e.Context(context.Background()), renew: renew, tok: tok}
 	return &jmapc.Client{
 		HTTP:       &http.Client{Timeout: e.HTTP.Timeout, CheckRedirect: e.HTTP.CheckRedirect, Transport: &BearerTransport{Source: src, Base: e.HTTP.Transport}},
 		SessionURL: sessionURL,
@@ -470,25 +474,35 @@ func (t *BearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.Base.RoundTrip(r)
 }
 
-type savingSource struct {
-	src  oauth2.TokenSource
-	save func(*oauth2.Token)
+type renewingSource struct {
+	cfg   *oauth2.Config
+	ctx   context.Context
+	renew Renew
 
-	mu   sync.Mutex
-	last oauth2.Token
+	mu  sync.Mutex
+	tok *oauth2.Token
 }
 
-func (s *savingSource) Token() (*oauth2.Token, error) {
-	t, err := s.src.Token()
+func (s *renewingSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tok.Valid() {
+		return s.tok, nil
+	}
+	var t *oauth2.Token
+	var err error
+	if s.renew != nil {
+		t, err = s.renew(s.redeem)
+	} else {
+		t, err = s.redeem(s.tok)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w (%w)", jmapc.ErrUnauthorized, err)
 	}
-	s.mu.Lock()
-	changed := t.AccessToken != s.last.AccessToken || t.RefreshToken != s.last.RefreshToken
-	s.last = *t
-	s.mu.Unlock()
-	if changed && s.save != nil {
-		s.save(t)
-	}
+	s.tok = t
 	return t, nil
+}
+
+func (s *renewingSource) redeem(t *oauth2.Token) (*oauth2.Token, error) {
+	return s.cfg.TokenSource(s.ctx, t).Token()
 }

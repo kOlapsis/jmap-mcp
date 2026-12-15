@@ -154,9 +154,15 @@ func TestRotatedRefreshTokenIsSaved(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	e := NewEnv(netguard.Options{AllowPrivate: true, InsecureTLS: true, Resolve: map[string]string{"mail.example.com:443": u.Host}})
 	cfg := &oauth2.Config{ClientID: "c", Endpoint: oauth2.Endpoint{TokenURL: "https://mail.example.com/token", AuthStyle: oauth2.AuthStyleInParams}}
+	stored := &oauth2.Token{AccessToken: "at", RefreshToken: "rt0", Expiry: time.Now().Add(-time.Minute)}
 	var saved []string
-	c := e.Client(cfg, &oauth2.Token{AccessToken: "at", RefreshToken: "rt0", Expiry: time.Now().Add(-time.Minute)}, "https://mail.example.com/session", func(t *oauth2.Token) {
-		saved = append(saved, t.RefreshToken)
+	c := e.Client(cfg, stored, "https://mail.example.com/session", func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Token, error) {
+		t, err := redeem(stored)
+		if err == nil {
+			stored = t
+			saved = append(saved, t.RefreshToken)
+		}
+		return t, err
 	})
 	for range 2 {
 		c.Invalidate()
