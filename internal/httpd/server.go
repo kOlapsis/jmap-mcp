@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +42,7 @@ type Server struct {
 	env     *mailauth.Env
 	log     *slog.Logger
 	version string
+	mount   mount
 
 	mu      sync.Mutex
 	servers map[string]*tools.Server
@@ -49,6 +52,10 @@ type Server struct {
 
 // New opens the store in the data directory, generating the secrets on first start.
 func New(cfg *config.Config, version string, log *slog.Logger) (*Server, error) {
+	m, err := newMount(cfg)
+	if err != nil {
+		return nil, err
+	}
 	key, source, err := store.MasterKey(cfg.DataDir, false)
 	if err != nil {
 		return nil, err
@@ -58,7 +65,7 @@ func New(cfg *config.Config, version string, log *slog.Logger) (*Server, error) 
 		return nil, err
 	}
 	log.Info("store opened", "dir", cfg.DataDir, "key", source)
-	return &Server{cfg: cfg, st: st, env: mailauth.NewEnv(cfg.Net), log: log, version: version,
+	return &Server{cfg: cfg, st: st, env: mailauth.NewEnv(cfg.Net), log: log, version: version, mount: m,
 		servers: map[string]*tools.Server{}, clients: map[string]*jmapc.Client{}, cimd: map[string]cachedClient{}}, nil
 }
 
@@ -74,10 +81,9 @@ func (s *Server) Handler() http.Handler {
 	r.Use(s.logRequests)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/", s.home)
-	r.Get("/.well-known/oauth-protected-resource", s.resourceMetadata)
-	r.Get("/.well-known/oauth-protected-resource/mcp", s.resourceMetadata)
-	r.Get("/.well-known/oauth-authorization-server", s.authServerMetadata)
-	r.Get("/.well-known/oauth-authorization-server/mcp", s.authServerMetadata)
+	for _, route := range s.metadataRoutes() {
+		r.Get(route.path, route.handler)
+	}
 	r.Group(func(r chi.Router) {
 		r.Use(httprate.LimitBy(60, time.Minute, clientIP))
 		r.Post("/register", s.register)
@@ -116,7 +122,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()
-	s.log.Info("listening", "addr", s.cfg.Listen, "public_url", s.cfg.PublicURL, "send_enabled", s.cfg.EnableSend)
+	s.log.Info("listening", "addr", s.cfg.Listen, "public_url", s.cfg.PublicURL, "resource_url", s.cfg.ResourceURL, "send_enabled", s.cfg.EnableSend)
 	select {
 	case err := <-errc:
 		return err
@@ -128,6 +134,75 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return nil
 	}
+}
+
+const (
+	protectedResourceMetadata   = "oauth-protected-resource"   // RFC 9728
+	authorizationServerMetadata = "oauth-authorization-server" // RFC 8414
+)
+
+// wellKnownPath inserts the /.well-known/<name> segment before the path of a resource or issuer (RFC 9728 section 3.1, RFC 8414 section 3.1).
+func wellKnownPath(name, path string) string {
+	return "/.well-known/" + name + strings.TrimSuffix(path, "/")
+}
+
+// mount holds what --resource-url fixes; its zero value means every URL follows the request's base URL.
+type mount struct {
+	resource      string // public URL of the MCP endpoint
+	challengeURL  string // its protected resource metadata, named in the 401 challenge
+	resourceRoute string // bridge path of the protected resource metadata
+	issuerRoute   string // bridge path of the authorization server metadata; the issuer is --public-url
+}
+
+// newMount derives the metadata locations of --resource-url and of the issuer by path insertion.
+func newMount(cfg *config.Config) (mount, error) {
+	if cfg.ResourceURL == "" {
+		return mount{}, nil
+	}
+	res, err := url.Parse(cfg.ResourceURL)
+	if err != nil {
+		return mount{}, err
+	}
+	issuer, err := url.Parse(cfg.PublicURL)
+	if err != nil {
+		return mount{}, err
+	}
+	m := mount{
+		resource:      cfg.ResourceURL,
+		resourceRoute: wellKnownPath(protectedResourceMetadata, res.Path),
+		issuerRoute:   wellKnownPath(authorizationServerMetadata, issuer.Path),
+	}
+	m.challengeURL = res.Scheme + "://" + res.Host + m.resourceRoute
+	return m, nil
+}
+
+type metadataRoute struct {
+	path    string
+	handler http.HandlerFunc
+}
+
+// metadataRoutes lists the discovery documents: the root and /mcp forms, and those of --resource-url and its issuer.
+func (s *Server) metadataRoutes() []metadataRoute {
+	routes := []metadataRoute{
+		{wellKnownPath(protectedResourceMetadata, ""), s.resourceMetadata},
+		{wellKnownPath(protectedResourceMetadata, "/mcp"), s.resourceMetadata},
+		{wellKnownPath(authorizationServerMetadata, ""), s.authServerMetadata},
+		{wellKnownPath(authorizationServerMetadata, "/mcp"), s.authServerMetadata},
+	}
+	if s.mount.resource == "" {
+		return routes
+	}
+	derived := []metadataRoute{
+		{s.mount.resourceRoute, s.resourceMetadata},
+		{s.mount.issuerRoute, s.authServerMetadata},
+	}
+	for _, d := range derived {
+		// A resource or issuer at / or /mcp already has its route, and chi panics on a duplicate pattern.
+		if !slices.ContainsFunc(routes, func(r metadataRoute) bool { return r.path == d.path }) {
+			routes = append(routes, d)
+		}
+	}
+	return routes
 }
 
 // base returns the public base URL: --public-url, or the X-Forwarded-* headers set by the reverse proxy.

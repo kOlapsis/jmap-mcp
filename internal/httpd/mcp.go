@@ -37,8 +37,12 @@ func (s *Server) mcpHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		base := s.base(r)
 		r.Header.Set(baseHeader, base)
+		metadataURL := s.mount.challengeURL
+		if metadataURL == "" {
+			metadataURL = base + wellKnownPath(protectedResourceMetadata, "/mcp")
+		}
 		auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{
-			ResourceMetadataURL: base + "/.well-known/oauth-protected-resource/mcp",
+			ResourceMetadataURL: metadataURL,
 			Scopes:              []string{mcpScope},
 		})(h).ServeHTTP(w, r)
 	})
