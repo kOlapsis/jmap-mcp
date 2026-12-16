@@ -1,13 +1,18 @@
 package httpd
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/kOlapsis/jmap-mcp/internal/config"
 	"github.com/kOlapsis/jmap-mcp/internal/mailauth"
 	"github.com/kOlapsis/jmap-mcp/internal/store"
 )
@@ -118,11 +123,50 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveStatic(r *http.Request, callback string) error {
-	reg := &mailauth.Registration{ClientID: strings.TrimSpace(r.PostFormValue("client_id")), ClientSecret: r.PostFormValue("client_secret"),
-		AuthMethod: r.PostFormValue("auth_method"), RedirectURIs: []string{callback}}
-	meta, err := s.env.StaticClient(r.Context(), strings.TrimSpace(r.PostFormValue("server")), reg)
+	reg := mailauth.NewRegistration(r.PostFormValue("client_id"), r.PostFormValue("client_secret"), r.PostFormValue("auth_method"), callback)
+	_, err := s.declareClient(r.Context(), r.PostFormValue("server"), reg)
+	return err
+}
+
+// declareClient validates the static client reg for server and stores it, returning the issuer of the authorization server.
+func (s *Server) declareClient(ctx context.Context, server string, reg *mailauth.Registration) (string, error) {
+	meta, err := s.env.StaticClient(ctx, server, reg)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.st.SaveHost(r.Context(), meta.Issuer, hostKind, &store.Host{Meta: meta, Registration: reg})
+	return meta.Issuer, s.st.SaveHost(ctx, meta.Issuer, hostKind, &store.Host{Meta: meta, Registration: reg})
+}
+
+// AddClient stores the static client of cfg for the authorization server of cfg.Args[1] and returns that server.
+func AddClient(ctx context.Context, cfg *config.Config) (string, error) {
+	if len(cfg.Args) != 2 || cfg.Args[0] != "add" {
+		return "", errors.New("usage: jmap-mcp client add --http <email address or JMAP session URL> --client-id ID [--client-secret SECRET] [--auth-method none|client_secret_basic|client_secret_post] --public-url URL")
+	}
+	callback, err := callbackURL(cfg)
+	if err != nil {
+		return "", err
+	}
+	s, err := New(cfg, "", slog.New(slog.DiscardHandler))
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	return s.declareClient(ctx, cfg.Args[1], mailauth.NewRegistration(cfg.ClientID, cfg.ClientSecret, cfg.ClientAuth, callback))
+}
+
+// callbackURL returns the redirect address <public URL>/callback of cfg, refusing a public URL that is not a plain base URL.
+func callbackURL(cfg *config.Config) (string, error) {
+	raw := strings.TrimSpace(cfg.PublicURL)
+	if raw == "" {
+		return "", errors.New("--public-url is required: the redirect address of the client is <public URL>/callback")
+	}
+	if err := cfg.Net.CheckURL(raw); err != nil {
+		return "", fmt.Errorf("--public-url: %w", err)
+	}
+	// The query and fragment are checked on the raw string, which url.URL drops when they are empty.
+	if strings.ContainsAny(raw, "?#") {
+		return "", errors.New("--public-url must not have a query or a fragment")
+	}
+	// One trailing slash at most is dropped, as base does, so the address matches what serve sends.
+	return strings.TrimSuffix(raw, "/") + "/callback", nil
 }

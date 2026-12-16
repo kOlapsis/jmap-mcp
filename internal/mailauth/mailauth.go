@@ -52,6 +52,17 @@ type Registration struct {
 	GrantTypes   []string `json:"grant_types,omitempty"`
 }
 
+// NewRegistration describes an operator's static client; no method means none, or client_secret_basic with a secret.
+func NewRegistration(clientID, secret, method, redirectURI string) *Registration {
+	if method == "" {
+		method = "none"
+		if secret != "" {
+			method = "client_secret_basic"
+		}
+	}
+	return &Registration{ClientID: strings.TrimSpace(clientID), ClientSecret: secret, AuthMethod: method, RedirectURIs: []string{redirectURI}}
+}
+
 // DeviceGrant is the device authorization grant type (RFC 8628).
 const DeviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
 
@@ -313,6 +324,7 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 		return nil, errors.New("this client authentication needs a secret")
 	}
 	r.Static = true
+	server = strings.TrimSpace(server)
 	if strings.Contains(server, "@") {
 		srv, err := e.Discover(ctx, server)
 		if err != nil {
