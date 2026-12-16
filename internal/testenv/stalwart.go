@@ -53,7 +53,7 @@ func Start(t testing.TB) *Stalwart {
 	}
 	s := &Stalwart{name: fmt.Sprintf("jmap-mcp-test-%d", time.Now().UnixNano())}
 	bootPass := randomString(16)
-	run(t, "docker", "run", "-d", "--rm", "--name", s.name, "-e", "STALWART_RECOVERY_ADMIN=admin:"+bootPass,
+	run(t, "docker", "run", "-d", "--name", s.name, "-e", "STALWART_RECOVERY_ADMIN=admin:"+bootPass,
 		"--add-host", AuthHost+":host-gateway", "-p", "127.0.0.1::443", "-p", "127.0.0.1::8080", Image)
 	t.Cleanup(func() {
 		if os.Getenv("JMAP_MCP_KEEP_CONTAINER") == "" {
