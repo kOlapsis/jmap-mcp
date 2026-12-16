@@ -32,6 +32,7 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 	ClientAuth   string
+	ClientHTTP   bool
 
 	// Token is a static bearer credential (an API key or a long-lived access token) for the
 	// local mode; SessionURL is its JMAP session URL, or an email address to discover it from.
@@ -71,10 +72,11 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.ClientID, "client-id", "", "client add: client ID declared at the authorization server")
 	str(&c.ClientSecret, "client-secret", "", "client add: client secret, empty for a public client")
 	str(&c.ClientAuth, "auth-method", "", "client add: none (default without secret), client_secret_basic (default with a secret) or client_secret_post")
+	boolean(&c.ClientHTTP, "http", "client add: declare the client for the HTTP mode (serve), with the redirect address <public-url>/callback")
 	str(&c.SessionURL, "session-url", "", "stdio with a static token: JMAP session URL, or an email address to discover it from")
 	str(&tokenFile, "token-file", "", "stdio with a static token: file holding the bearer token (an API key); "+EnvPrefix+"TOKEN passes it directly")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: jmap-mcp [stdio|serve|client add|admin-token|healthcheck|version] [flags]\n\n  stdio         MCP server on standard input and output (default)\n  serve         MCP server over HTTP with OAuth\n  client add <email or JMAP session URL> --client-id ID\n                declare a static OAuth client for the local mode\n  admin-token   print the token of the /admin page\n  healthcheck   exit 0 when the local HTTP server answers /healthz\n\nFlags (also read from %s<FLAG_NAME>):\n", EnvPrefix)
+		fmt.Fprintf(stderr, "Usage: jmap-mcp [stdio|serve|client add|admin-token|healthcheck|version] [flags]\n\n  stdio         MCP server on standard input and output (default)\n  serve         MCP server over HTTP with OAuth\n  client add <email or JMAP session URL> --client-id ID\n                declare a static OAuth client for the local mode,\n                or for the HTTP mode with --http --public-url URL\n  admin-token   print the token of the /admin page\n  healthcheck   exit 0 when the local HTTP server answers /healthz\n\nFlags (also read from %s<FLAG_NAME>):\n", EnvPrefix)
 		fs.VisitAll(func(f *flag.Flag) {
 			if !strings.HasPrefix(f.Name, "dev-") {
 				fmt.Fprintf(stderr, "  --%s\n    \t%s\n", f.Name, f.Usage)

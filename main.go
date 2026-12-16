@@ -57,7 +57,13 @@ func run() error {
 		defer srv.Close()
 		return srv.Run(ctx)
 	case "client":
-		issuer, err := stdio.AddClient(ctx, cfg, log)
+		var issuer string
+		var err error
+		if cfg.ClientHTTP {
+			issuer, err = httpd.AddClient(ctx, cfg)
+		} else {
+			issuer, err = stdio.AddClient(ctx, cfg, log)
+		}
 		if err != nil {
 			return err
 		}
