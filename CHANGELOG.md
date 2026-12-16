@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
 - `--name` (`JMAP_MCP_NAME`) sets the display name MCP clients show for this server: the title in
   the MCP server info and, in `serve`, the `resource_name` of the protected resource metadata. Without
   it the names are unchanged.
+- `--resource-url` (`JMAP_MCP_RESOURCE_URL`) sets the public URL of the MCP endpoint for deployments
+  mounted under a path behind a reverse proxy. The metadata routes and the `resource_metadata` URL in
+  the 401 challenge follow RFC 9728 and RFC 8414 path insertion.
 - `jmap-mcp client add --http` declares the static client of the HTTP mode from the command line,
   as the `/admin` page does, with the redirect address `<public URL>/callback` taken from
   `--public-url`. Set `JMAP_MCP_CLIENT_SECRET` to declare a confidential client.

@@ -175,6 +175,79 @@ func TestNameFlag(t *testing.T) {
 	})
 }
 
+func TestResourceURL(t *testing.T) {
+	for _, name := range []string{"PUBLIC_URL", "RESOURCE_URL", "DEV_ALLOW_HTTP"} {
+		t.Setenv(EnvPrefix+name, "") // restored after the test
+	}
+	const public = "https://h.example/mcp"
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string // "" when the configuration is valid
+	}{
+		{"unset", nil, ""},
+		{"same as public URL", []string{"--public-url", public, "--resource-url", public}, ""},
+		{"other path", []string{"--public-url", "https://h.example", "--resource-url", "https://h.example/api/mcp"}, ""},
+		{"without public URL", []string{"--resource-url", public}, "requires --public-url"},
+		{"http", []string{"--public-url", "http://h.example", "--resource-url", "http://h.example/mcp"}, "https URL"},
+		{"http allowed for development", []string{"--dev-allow-http", "--public-url", "http://h.example", "--resource-url", "http://h.example/mcp"}, ""},
+		{"relative", []string{"--public-url", public, "--resource-url", "/mcp"}, "https URL"},
+		{"other host", []string{"--public-url", public, "--resource-url", "https://other.example/mcp"}, "same scheme and host"},
+		{"other scheme", []string{"--dev-allow-http", "--public-url", public, "--resource-url", "http://h.example/mcp"}, "same scheme and host"},
+		{"query", []string{"--public-url", public, "--resource-url", public + "?a=b"}, "query or fragment"},
+		{"fragment", []string{"--public-url", public, "--resource-url", public + "#a"}, "query or fragment"},
+		{"bare question mark", []string{"--public-url", public, "--resource-url", public + "?"}, "query or fragment"},
+		{"bare fragment", []string{"--public-url", public, "--resource-url", public + "#"}, "query or fragment"},
+		{"trailing slash", []string{"--public-url", public, "--resource-url", public + "/"}, "trailing slash"},
+		{"root with trailing slash", []string{"--public-url", "https://h.example", "--resource-url", "https://h.example/"}, "trailing slash"},
+		{"open brace", []string{"--public-url", public, "--resource-url", "https://h.example/{mcp"}, "{, } or *"},
+		{"close brace", []string{"--public-url", public, "--resource-url", "https://h.example/mcp}"}, "{, } or *"},
+		{"asterisk", []string{"--public-url", public, "--resource-url", "https://h.example/*"}, "{, } or *"},
+		{"userinfo", []string{"--public-url", public, "--resource-url", "https://u@h.example/mcp"}, "without userinfo"},
+		{"port", []string{"--public-url", "https://h.example:8443/mcp", "--resource-url", "https://h.example:8443/mcp"}, ""},
+		{"other port", []string{"--public-url", "https://h.example:8443/mcp", "--resource-url", "https://h.example/mcp"}, "same scheme and host"},
+		{"public URL with a trailing slash", []string{"--public-url", "https://h.example/", "--resource-url", public}, ""},
+		{"uppercase scheme", []string{"--public-url", public, "--resource-url", "HTTPS://h.example/mcp"}, "canonical form"},
+		{"uppercase host", []string{"--public-url", "https://H.example", "--resource-url", "https://H.example/mcp"}, "canonical form"},
+		{"space", []string{"--public-url", public, "--resource-url", "https://h.example/my mcp"}, "canonical form"},
+		{"encoded slash", []string{"--public-url", public, "--resource-url", "https://h.example/a%2Fmcp"}, "canonical form"},
+		{"dot segment", []string{"--public-url", public, "--resource-url", "https://h.example/a/../mcp"}, ". or .. segments"},
+		{"empty segment", []string{"--public-url", public, "--resource-url", "https://h.example//mcp"}, ". or .. segments"},
+		{"public URL pattern", []string{"--public-url", "https://h.example/{auth", "--resource-url", public}, "--public-url path must not contain {, } or *"},
+		{"public URL userinfo", []string{"--public-url", "https://u@h.example/mcp", "--resource-url", public}, "--public-url must be an absolute URL"},
+		{"public URL query", []string{"--public-url", public + "?a=b", "--resource-url", public}, "--public-url must not contain a query"},
+		{"public URL without scheme", []string{"--public-url", "h.example/mail", "--resource-url", public}, "--public-url must be an https URL"},
+		{"public URL dot segment", []string{"--public-url", "https://h.example/a/..", "--resource-url", public}, "--public-url path must not contain"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse(append([]string{"serve", "--data-dir", t.TempDir()}, tc.args...), io.Discard)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("error = %v, want one containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestResourceURLEnvironment(t *testing.T) {
+	t.Setenv(EnvPrefix+"PUBLIC_URL", "https://h.example/mcp")
+	t.Setenv(EnvPrefix+"RESOURCE_URL", "https://h.example/api/mcp")
+	cfg, err := Parse([]string{"serve", "--data-dir", t.TempDir()}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ResourceURL != "https://h.example/api/mcp" {
+		t.Fatalf("ResourceURL = %q", cfg.ResourceURL)
+	}
+	t.Setenv(EnvPrefix+"RESOURCE_URL", "https://h.example/mcp/")
+	if _, err := Parse([]string{"serve", "--data-dir", t.TempDir()}, io.Discard); err == nil {
+		t.Fatal("trailing slash from the environment was accepted")
+	}
+}
+
 func TestClientHTTPFlags(t *testing.T) {
 	t.Run("flags", func(t *testing.T) {
 		c, err := Parse([]string{"client", "add", "--http", "alice@example.com", "--public-url", "https://mcp.example.com"}, io.Discard)

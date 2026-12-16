@@ -352,6 +352,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--data-dir` | `$XDG_CONFIG_HOME/jmap-mcp` (`/data` in the image) | Database and master key. |
 | `--public-url` | from `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Prefix` | Public base URL of the bridge. |
 | `--name` | `JMAP mail` (`JMAP mail (jmap-mcp)` in the resource metadata) | Display name shown by MCP clients for this server, for example `Mail archive`. |
+| `--resource-url` | `<public URL>/mcp` | Public URL of the MCP endpoint, for a bridge mounted under a path (see below). Needs `--public-url`, on the same origin. |
 | `--log-level` | `info` | `debug`, `info`, `warn` or `error`. Logs never contain secrets, codes or email bodies. |
 | `--enable-send` | `false` | Register `send_email`. |
 | `--read-only` | `false` | Register only the tools that read email (`list_accounts`, `list_mailboxes`, `search_emails`, `get_email`, `get_thread`, `get_attachment`, `list_identities`), plus `connect_account` in local mode. It removes every tool that changes the mailbox, including `send_email` whatever `--enable-send` says. |
@@ -359,6 +360,27 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--allow-private-networks` | `false` | Allow mail servers on private or loopback addresses (for example on the same LAN). It disables part of the SSRF protection. |
 | `--session-url` | | Local mode with a static token: JMAP session URL, or an email address to discover it from. |
 | `--token-file` | | Local mode with a static token: file holding the token, readable only by its owner. `JMAP_MCP_TOKEN` passes the token directly instead. |
+
+### Behind a reverse proxy under a path
+
+To serve the bridge below a path of a host shared with other applications, set `--public-url` to that
+path and `--resource-url` to the MCP endpoint's public URL, for example both to
+`https://mail.example.com/mcp`. The proxy strips the `/mcp/` prefix from every request except the MCP
+endpoint itself and the two metadata documents, which keep their path:
+
+| Public path | Bridge path |
+|---|---|
+| `/mcp` | `/mcp` (MCP endpoint, resource and issuer) |
+| `/mcp/...` (`authorize`, `token`, `register`, `revoke`, `callback`, `attachments/{token}`, `admin`) | `/...`, prefix stripped |
+| `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server/mcp` | same path |
+
+The bridge serves MCP on `/mcp` only, so if `--resource-url` uses another path, the proxy must rewrite
+it to `/mcp`.
+
+The issuer is `--public-url`. The bridge serves the protected resource metadata at the path derived
+from `--resource-url` (RFC 9728) and the authorization server metadata at the path derived from the
+issuer (RFC 8414), as well as at the `/.well-known/<name>` and `/.well-known/<name>/mcp` paths it
+always serves. Tokens are bound to `--resource-url`.
 
 Commands: `jmap-mcp` or `jmap-mcp stdio` (local mode), `jmap-mcp serve` (HTTP mode),
 `jmap-mcp client add` (static client, for the local mode or with `--http` for the HTTP mode), `jmap-mcp admin-token`,

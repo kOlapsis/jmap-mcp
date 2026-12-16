@@ -39,7 +39,13 @@ func oauthError(w http.ResponseWriter, status int, code, desc string) {
 // defaultResourceName is the protected resource name shown by clients when no display name is configured.
 const defaultResourceName = "JMAP mail (jmap-mcp)"
 
-func (s *Server) resource(r *http.Request) string { return s.base(r) + "/mcp" }
+// resource returns the public URL of the MCP endpoint.
+func (s *Server) resource(r *http.Request) string {
+	if s.mount.resource != "" {
+		return s.mount.resource
+	}
+	return s.base(r) + "/mcp"
+}
 
 func (s *Server) resourceMetadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")

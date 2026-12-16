@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -37,6 +38,16 @@ type bridge struct {
 	srv  *Server
 	http *httptest.Server
 	net  netguard.Options
+	// public is where clients reach the bridge when a proxy sits in front of it; empty means http.URL.
+	public string
+}
+
+// base is the URL clients use for the bridge's OAuth endpoints.
+func (b *bridge) base() string {
+	if b.public != "" {
+		return b.public
+	}
+	return b.http.URL
 }
 
 func newBridge(t *testing.T, resolve map[string]string, stateless ...bool) *bridge {
@@ -106,7 +117,7 @@ func (b *bridge) authorizeWith(authURL, email string, login func(string) (string
 	if m == nil {
 		return nil, fmt.Errorf("no consent form (HTTP %d): %s", resp.StatusCode, page)
 	}
-	resp, err = hc.PostForm(b.http.URL+"/authorize", url.Values{"request": {string(m[1])}, "email": {email}, "action": {"allow"}})
+	resp, err = hc.PostForm(b.base()+"/authorize", url.Values{"request": {string(m[1])}, "email": {email}, "action": {"allow"}})
 	for hops := 0; err == nil && hops < 10; hops++ {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -118,7 +129,7 @@ func (b *bridge) authorizeWith(authURL, email string, login func(string) (string
 		if loc == "" {
 			return nil, fmt.Errorf("ended at HTTP %d: %s", resp.StatusCode, body)
 		}
-		if login != nil && !strings.HasPrefix(loc, b.http.URL) {
+		if login != nil && !strings.HasPrefix(loc, b.base()) {
 			if loc, err = login(loc); err != nil {
 				return nil, err
 			}
@@ -128,12 +139,12 @@ func (b *bridge) authorizeWith(authURL, email string, login func(string) (string
 	return nil, fmt.Errorf("authorization did not complete: %w", err)
 }
 
-// sdkSession signs Alice in with the go-sdk OAuth client and opens an MCP session.
-func sdkSession(t *testing.T, b *bridge) *mcp.ClientSession {
+// sdkOAuth is the OAuth handler of an SDK client that registers itself and signs in as Alice.
+func (b *bridge) sdkOAuth(t *testing.T, clientName string) *auth.AuthorizationCodeHandler {
 	t.Helper()
 	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			RedirectURIs: []string{clientRedirect}, ClientName: "e2e client", TokenEndpointAuthMethod: "none",
+			RedirectURIs: []string{clientRedirect}, ClientName: clientName, TokenEndpointAuthMethod: "none",
 			GrantTypes: []string{"authorization_code", "refresh_token"},
 		}},
 		RedirectURL:         clientRedirect,
@@ -149,6 +160,13 @@ func sdkSession(t *testing.T, b *bridge) *mcp.ClientSession {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return h
+}
+
+// sdkSession signs Alice in with the go-sdk OAuth client and opens an MCP session.
+func sdkSession(t *testing.T, b *bridge) *mcp.ClientSession {
+	t.Helper()
+	h := b.sdkOAuth(t, "e2e client")
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).Connect(context.Background(),
 		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", OAuthHandler: h}, nil)
 	if err != nil {
@@ -249,12 +267,12 @@ func (c *oauthClient) authURL(extra url.Values) string {
 	for k, v := range extra {
 		q[k] = v
 	}
-	return c.b.http.URL + "/authorize?" + q.Encode()
+	return c.b.base() + "/authorize?" + q.Encode()
 }
 
 func (c *oauthClient) token(form url.Values) (int, map[string]any) {
 	form.Set("client_id", c.id)
-	resp, err := http.PostForm(c.b.http.URL+"/token", form)
+	resp, err := http.PostForm(c.b.base()+"/token", form)
 	if err != nil {
 		return 0, nil
 	}
@@ -275,7 +293,7 @@ func (c *oauthClient) login(t *testing.T) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Get("state") != "xyz" || q.Get("iss") != c.b.http.URL || q.Get("code") == "" {
+	if q.Get("state") != "xyz" || q.Get("iss") != c.b.base() || q.Get("code") == "" {
 		t.Fatalf("authorization response: %v", q)
 	}
 	status, tok := c.token(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {c.redirectURI()}, "code_verifier": {c.verifier}})
@@ -287,7 +305,7 @@ func (c *oauthClient) login(t *testing.T) map[string]any {
 
 func register(t *testing.T, b *bridge, body string) (int, map[string]any) {
 	t.Helper()
-	resp, err := http.Post(b.http.URL+"/register", "application/json", strings.NewReader(body))
+	resp, err := http.Post(b.base()+"/register", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -800,6 +818,191 @@ func TestDisplayName(t *testing.T) {
 			}
 			if got := sdkSession(t, b).InitializeResult().ServerInfo.Title; got != tc.title {
 				t.Errorf("server info title = %q, want %q", got, tc.title)
+			}
+		})
+	}
+}
+
+// pathMountedBridge is a bridge behind a proxy that serves the MCP endpoint at the public URL itself.
+func pathMountedBridge(t *testing.T, resolve map[string]string) *bridge {
+	t.Helper()
+	return newBridgeWith(t, resolve, func(cfg *config.Config) {
+		cfg.PublicURL = "https://h.example/mcp"
+		cfg.ResourceURL = "https://h.example/mcp"
+	})
+}
+
+func getJSON(t *testing.T, b *bridge, path string) map[string]any {
+	t.Helper()
+	resp, err := http.Get(b.http.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %d", path, resp.StatusCode)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestResourceURLMetadata(t *testing.T) {
+	b := pathMountedBridge(t, nil)
+
+	prm := getJSON(t, b, "/.well-known/oauth-protected-resource/mcp")
+	if prm["resource"] != "https://h.example/mcp" || fmt.Sprint(prm["authorization_servers"]) != "[https://h.example/mcp]" {
+		t.Fatalf("resource metadata: %v", prm)
+	}
+	as := getJSON(t, b, "/.well-known/oauth-authorization-server/mcp")
+	if as["issuer"] != "https://h.example/mcp" || as["authorization_endpoint"] != "https://h.example/mcp/authorize" {
+		t.Fatalf("authorization server metadata: %v", as)
+	}
+}
+
+func TestResourceURLChallenge(t *testing.T) {
+	b := pathMountedBridge(t, nil)
+
+	status, www := mcpStatus(t, b, "", nil)
+	if status != http.StatusUnauthorized || !strings.Contains(www, `resource_metadata="https://h.example/.well-known/oauth-protected-resource/mcp"`) {
+		t.Fatalf("unauthenticated MCP request: %d %q", status, www)
+	}
+}
+
+func TestResourceURLDerivedRoutes(t *testing.T) {
+	b := newBridgeWith(t, nil, func(cfg *config.Config) {
+		cfg.PublicURL = "https://h.example/auth"
+		cfg.ResourceURL = "https://h.example/api/mcp"
+	})
+
+	if prm := getJSON(t, b, "/.well-known/oauth-protected-resource/api/mcp"); prm["resource"] != "https://h.example/api/mcp" {
+		t.Fatalf("resource metadata: %v", prm)
+	}
+	if as := getJSON(t, b, "/.well-known/oauth-authorization-server/auth"); as["issuer"] != "https://h.example/auth" {
+		t.Fatalf("authorization server metadata: %v", as)
+	}
+	_, www := mcpStatus(t, b, "", nil)
+	if !strings.Contains(www, `resource_metadata="https://h.example/.well-known/oauth-protected-resource/api/mcp"`) {
+		t.Fatalf("challenge: %q", www)
+	}
+}
+
+func TestResourceURLTokens(t *testing.T) {
+	b := pathMountedBridge(t, nil)
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	user, err := b.srv.st.UpsertUser(context.Background(), "https://idp.example", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue := func(resource string) string {
+		token := store.RandomToken("")
+		g := &store.Grant{UserID: user, ClientID: reg["client_id"].(string), Resource: resource, Scope: mcpScope}
+		if err := b.srv.st.SaveToken(context.Background(), token, store.AccessToken, g, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+
+	if status, www := mcpStatus(t, b, issue("https://h.example/mcp"), nil); status != http.StatusOK {
+		t.Fatalf("token for the configured resource: %d %q", status, www)
+	}
+	if status, _ := mcpStatus(t, b, issue("https://h.example/mcp/mcp"), nil); status != http.StatusUnauthorized {
+		t.Fatalf("token for the derived resource: %d", status)
+	}
+}
+
+func TestResourceURLAuthorizeTarget(t *testing.T) {
+	b := pathMountedBridge(t, nil)
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+
+	q, err := b.authorize(c.authURL(url.Values{"resource": {"https://h.example/mcp/mcp"}}), "alice@example.com")
+	if err != nil || q.Get("error") != "invalid_target" {
+		t.Fatalf("derived resource: %v %v", q, err)
+	}
+}
+
+// proxiedBridge puts the README's prefix-stripping proxy for a bridge mounted at /mcp in front of a new bridge.
+func proxiedBridge(t *testing.T, resolve map[string]string) (b *bridge, proxyURL string) {
+	t.Helper()
+	var bridgeURL *url.URL
+	proxy := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(bridgeURL)
+		if strings.HasPrefix(r.In.URL.Path, "/mcp/") {
+			r.Out.URL.Path = strings.TrimPrefix(r.In.URL.Path, "/mcp")
+			r.Out.URL.RawPath = ""
+		}
+	}})
+	t.Cleanup(proxy.Close)
+	b = newBridgeWith(t, resolve, func(cfg *config.Config) {
+		cfg.PublicURL = proxy.URL + "/mcp"
+		cfg.ResourceURL = proxy.URL + "/mcp"
+	})
+	b.public = proxy.URL + "/mcp"
+	bridgeURL, _ = url.Parse(b.http.URL)
+	return b, proxy.URL
+}
+
+func TestResourceURLBehindPrefixProxy(t *testing.T) {
+	mail := newFakeMail(t)
+	b, proxyURL := proxiedBridge(t, mailResolve(mail))
+	ctx := context.Background()
+
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "proxied", Version: "1"}, nil).Connect(ctx,
+		&mcp.StreamableClientTransport{Endpoint: proxyURL + "/mcp", OAuthHandler: b.sdkOAuth(t, "proxied client")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_mailboxes", Arguments: map[string]any{}})
+	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"path":"Inbox"`) {
+		t.Fatalf("list_mailboxes through the proxy: %v %+v", err, res)
+	}
+
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+	q, err := b.authorize(c.authURL(url.Values{"resource": {proxyURL + "/mcp"}}), "alice@example.com")
+	if err != nil || q.Get("code") == "" {
+		t.Fatalf("authorize: %v %v", q, err)
+	}
+	status, tok := c.token(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {clientRedirect},
+		"code_verifier": {c.verifier}, "resource": {proxyURL + "/mcp/mcp"}})
+	if status != http.StatusBadRequest || tok["error"] != "invalid_target" {
+		t.Fatalf("token with another resource: %d %v", status, tok)
+	}
+}
+
+// Without --resource-url the challenge keeps its form <base>/.well-known/oauth-protected-resource/mcp,
+// which a prefix-stripping proxy forwards to the bridge's own metadata route.
+func TestDefaultChallenge(t *testing.T) {
+	const want = "https://h.example/mail/.well-known/oauth-protected-resource/mcp"
+	for _, tc := range []struct {
+		name, public string
+		header       http.Header
+	}{
+		{"public URL", "https://h.example/mail", nil},
+		{"forwarded headers", "", http.Header{"X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {"h.example"}, "X-Forwarded-Prefix": {"/mail"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.PublicURL = tc.public })
+			if _, www := mcpStatus(t, b, "", tc.header); !strings.Contains(www, `resource_metadata="`+want+`"`) {
+				t.Fatalf("challenge = %q, want %s", www, want)
+			}
+			if tc.public == "" {
+				return
+			}
+			if prm := getJSON(t, b, "/.well-known/oauth-protected-resource/mcp"); prm["resource"] != "https://h.example/mail/mcp" {
+				t.Fatalf("metadata at the proxied challenge path: %v", prm)
+			}
+			resp, err := http.Get(b.http.URL + "/.well-known/oauth-protected-resource/mail/mcp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusNotFound {
+				t.Fatalf("path-inserted route without --resource-url: %d", resp.StatusCode)
 			}
 		})
 	}

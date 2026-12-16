@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,16 +19,17 @@ import (
 
 // Config holds deployment settings; every field has a working default.
 type Config struct {
-	Command    string
-	DataDir    string
-	Listen     string
-	PublicURL  string
-	Name       string
-	LogLevel   slog.Level
-	EnableSend bool
-	ReadOnly   bool
-	Stateless  bool
-	Net        netguard.Options
+	Command     string
+	DataDir     string
+	Listen      string
+	PublicURL   string
+	ResourceURL string
+	Name        string
+	LogLevel    slog.Level
+	EnableSend  bool
+	ReadOnly    bool
+	Stateless   bool
+	Net         netguard.Options
 
 	Args         []string
 	ClientID     string
@@ -61,6 +64,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.Listen, "listen", ":8080", "HTTP listen address of serve (default :8080)")
 	str(&c.PublicURL, "public-url", "", "public base URL of the bridge (default: derived from X-Forwarded-* headers)")
 	str(&c.Name, "name", "", "display name shown by MCP clients for this server")
+	str(&c.ResourceURL, "resource-url", "", "public URL of the MCP endpoint, on the origin of --public-url (default: <public URL>/mcp)")
 	str(&level, "log-level", "info", "log level: debug, info (default), warn, error")
 	boolean(&c.EnableSend, "enable-send", "allow sending email (always confirmed by the user)")
 	boolean(&c.ReadOnly, "read-only", "register only the tools that read email: no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules")
@@ -106,6 +110,9 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 		}
 	}
 	if err := c.staticToken(tokenFile); err != nil {
+		return nil, err
+	}
+	if err := c.validateResourceURL(); err != nil {
 		return nil, err
 	}
 	if c.DataDir == "" {
@@ -182,4 +189,59 @@ func env(flagName, def string) string {
 		return v
 	}
 	return def
+}
+
+// validateResourceURL checks --resource-url and, when it is set, --public-url: both paths become router
+// patterns, so both must be canonical absolute URLs, and they must share an origin.
+func (c *Config) validateResourceURL() error {
+	if c.ResourceURL == "" {
+		return nil
+	}
+	if c.PublicURL == "" {
+		return errors.New("--resource-url requires --public-url")
+	}
+	res, err := c.routableURL("--resource-url", c.ResourceURL)
+	if err != nil {
+		return err
+	}
+	if strings.HasSuffix(res.Path, "/") {
+		return errors.New("--resource-url must not end with a slash: drop the trailing slash")
+	}
+	pub, err := c.routableURL("--public-url", c.PublicURL)
+	if err != nil {
+		return err
+	}
+	if pub.Scheme != res.Scheme || pub.Host != res.Host {
+		return errors.New("--resource-url must have the same scheme and host as --public-url")
+	}
+	return nil
+}
+
+// routableURL parses the URL given to flag and checks that its path can be registered as a route.
+func (c *Config) routableURL(flag, raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", flag, err)
+	}
+	if u.Scheme != "https" && (u.Scheme != "http" || !c.Net.AllowHTTP) {
+		return nil, fmt.Errorf("%s must be an https URL", flag)
+	}
+	if u.Host == "" || u.User != nil {
+		return nil, fmt.Errorf("%s must be an absolute URL without userinfo", flag)
+	}
+	// url.Parse drops an empty query or fragment, so check the raw string for them.
+	if strings.ContainsAny(raw, "?#") {
+		return nil, fmt.Errorf("%s must not contain a query or fragment", flag)
+	}
+	if strings.ContainsAny(u.Path, "{}*") {
+		return nil, fmt.Errorf("%s path must not contain {, } or *", flag)
+	}
+	// Tokens are bound to the URL as written and the router matches the path as written, so allow one spelling only.
+	if strings.Contains(raw, "%") || u.String() != raw || u.Host != strings.ToLower(u.Host) {
+		return nil, fmt.Errorf("%s must be written in canonical form: lowercase scheme and host, no percent-encoding or characters that need it", flag)
+	}
+	if p := strings.TrimSuffix(u.Path, "/"); strings.Contains(u.Path, "//") || p != "" && path.Clean(p) != p {
+		return nil, fmt.Errorf("%s path must not contain empty, . or .. segments", flag)
+	}
+	return u, nil
 }
