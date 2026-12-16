@@ -1,6 +1,7 @@
 package stdio
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -61,7 +62,7 @@ func newManager(cfg *config.Config, log *slog.Logger) (*manager, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &manager{env: mailauth.NewEnv(cfg.Net), st: st, log: log, browser: openBrowser, ctx: ctx, cancel: cancel, clients: map[string]*jmapc.Client{}}, nil
+	return &manager{env: mailauth.NewEnv(cfg.Net, cfg.Pin), st: st, log: log, browser: openBrowser, ctx: ctx, cancel: cancel, clients: map[string]*jmapc.Client{}}, nil
 }
 
 func (m *manager) Close() {
@@ -76,6 +77,9 @@ func (m *manager) Accounts(ctx context.Context) ([]*tools.Account, error) {
 	}
 	out := make([]*tools.Account, 0, len(rows))
 	for _, r := range rows {
+		if !m.env.Serves(r.SessionURL) {
+			continue
+		}
 		c, err := m.client(ctx, r)
 		if err != nil {
 			m.log.Warn("account unavailable", "email", r.Email, "err", err)
@@ -111,16 +115,21 @@ func (m *manager) SetDefault(ctx context.Context, email string) error {
 	return nil
 }
 
-// Connect discovers the mail server of email and starts its sign-in flow.
+// Connect discovers the mail server of email, or takes the pinned one, and starts its sign-in flow.
 func (m *manager) Connect(ctx context.Context, email string, device bool) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	server, pin := email, "" // what the operator passes to client add, and the flag that keeps a pin
+	if m.env.PinnedURL != "" {
+		email, server = "", m.env.PinnedURL
+		pin = " --session-url " + server
+	}
 	srv, err := m.env.Discover(ctx, email)
 	if err != nil {
 		return "", err
 	}
 	h, err := m.host(ctx, srv.Meta)
 	if errors.Is(err, mailauth.ErrNoRegistration) {
-		return "", fmt.Errorf("%w. The operator must declare a public OAuth client there (PKCE S256) accepting the redirect address http://127.0.0.1:<any port>/callback, then run: jmap-mcp client add %s --client-id <client ID>", err, email)
+		return "", fmt.Errorf("%w. The operator must declare a public OAuth client there (PKCE S256) accepting the redirect address http://127.0.0.1:<any port>/callback, then run: jmap-mcp client add %s%s --client-id <client ID>", err, server, pin)
 	}
 	if err != nil {
 		return "", err
@@ -164,6 +173,11 @@ func AddClient(ctx context.Context, cfg *config.Config, log *slog.Logger) (strin
 	return meta.Issuer, m.st.SaveHost(ctx, meta.Issuer, hostKind, &store.Host{Meta: meta, Registration: reg})
 }
 
+// signInTarget names what a sign-in connects in messages: the address, or the pinned server when there is none.
+func (m *manager) signInTarget(email string) string {
+	return cmp.Or(email, m.env.PinnedHost())
+}
+
 type callback struct {
 	code, iss string
 	err       error
@@ -177,14 +191,18 @@ func (m *manager) browserFlow(ctx context.Context, email string, srv *mailauth.S
 	redirect := fmt.Sprintf("http://127.0.0.1:%d/callback", ln.Addr().(*net.TCPAddr).Port)
 	cfg := mailauth.AuthConfig(h.Meta, h.Registration, redirect, srv.ResourceScopes)
 	state, nonce, verifier := store.RandomToken(""), store.RandomToken(""), oauth2.GenerateVerifier()
-	authURL := cfg.AuthCodeURL(state, append(mailauth.ResourceOptions(srv.Resource), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("login_hint", email), oauth2.SetAuthURLParam("nonce", nonce))...)
+	opts := append(mailauth.ResourceOptions(srv.Resource), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("nonce", nonce))
+	if email != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("login_hint", email))
+	}
+	authURL := cfg.AuthCodeURL(state, opts...)
 	if err := m.browser(authURL); err != nil {
 		ln.Close()
 		m.log.Info("could not open a browser", "err", err)
 		if deviceFlowAvailable(h) {
 			return m.deviceFlow(ctx, email, srv, h)
 		}
-		return fmt.Sprintf("Open this address in a browser on this computer to sign in to %s, then call list_accounts: %s", email, authURL), nil
+		return fmt.Sprintf("Open this address in a browser on this computer to sign in to %s, then call list_accounts: %s", m.signInTarget(email), authURL), nil
 	}
 
 	results := make(chan callback, 1)
@@ -212,18 +230,23 @@ func (m *manager) browserFlow(ctx context.Context, email string, srv *mailauth.S
 	})}
 	go func() { _ = hs.Serve(ln) }()
 
-	done := make(chan error, 1)
+	type outcome struct {
+		email string
+		err   error
+	}
+	done := make(chan outcome, 1)
 	go func() {
 		defer hs.Close()
 		wait, cancel := context.WithTimeout(m.ctx, connectTimeout)
 		defer cancel()
 		select {
 		case <-wait.Done():
-			done <- errors.New("sign-in timed out")
+			done <- outcome{err: errors.New("sign-in timed out")}
 		case res := <-results:
 			if res.err == nil {
 				res.err = mailauth.CheckIssuer(h.Meta, res.iss)
 			}
+			var connected string
 			if res.err == nil {
 				var tok *oauth2.Token
 				tok, res.err = cfg.Exchange(m.env.Context(wait), res.code, append(mailauth.ResourceOptions(srv.Resource), oauth2.VerifierOption(verifier))...)
@@ -231,21 +254,21 @@ func (m *manager) browserFlow(ctx context.Context, email string, srv *mailauth.S
 					_, res.err = mailauth.IDTokenSubject(h.Meta, tok, cfg, nonce)
 				}
 				if res.err == nil {
-					res.err = m.finish(wait, email, srv, h, tok)
+					connected, res.err = m.finish(wait, email, srv, h, tok)
 				}
 			}
-			done <- res.err
+			done <- outcome{connected, res.err}
 		}
 	}()
 
 	select {
-	case err := <-done:
-		if err != nil {
-			return "", err
+	case o := <-done:
+		if o.err != nil {
+			return "", o.err
 		}
-		return fmt.Sprintf("Account %s connected.", email), nil
+		return fmt.Sprintf("Account %s connected.", o.email), nil
 	case <-time.After(interactiveWait):
-		return fmt.Sprintf("A browser window was opened to sign in to %s. It is still waiting; once the user has signed in, the account appears in list_accounts. If no window appeared, open: %s", email, authURL), nil
+		return fmt.Sprintf("A browser window was opened to sign in to %s. It is still waiting; once the user has signed in, the account appears in list_accounts. If no window appeared, open: %s", m.signInTarget(email), authURL), nil
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
@@ -270,28 +293,37 @@ func (m *manager) deviceFlow(ctx context.Context, email string, srv *mailauth.Se
 		defer cancel()
 		tok, err := cfg.DeviceAccessToken(m.env.Context(wait), da, mailauth.ResourceOptions(srv.Resource)...)
 		if err == nil {
-			err = m.finish(wait, email, srv, h, tok)
+			_, err = m.finish(wait, email, srv, h, tok)
 		}
 		if err != nil {
-			m.log.Warn("device sign-in failed", "email", email, "err", err)
+			m.log.Warn("device sign-in failed", "target", m.signInTarget(email), "err", err)
 		}
 	}()
 	where := da.VerificationURI
 	if da.VerificationURIComplete != "" {
 		where = da.VerificationURIComplete
 	}
-	return fmt.Sprintf("To connect %s, open %s and enter the code %s. Once done, the account appears in list_accounts.", email, where, da.UserCode), nil
+	return fmt.Sprintf("To connect %s, open %s and enter the code %s. Once done, the account appears in list_accounts.", m.signInTarget(email), where, da.UserCode), nil
 }
 
-// finish checks the new token against the JMAP session and stores the account.
-func (m *manager) finish(ctx context.Context, email string, srv *mailauth.Server, h *store.Host, tok *oauth2.Token) error {
+// finish checks the new token against the JMAP session, stores the account and returns its address.
+func (m *manager) finish(ctx context.Context, email string, srv *mailauth.Server, h *store.Host, tok *oauth2.Token) (string, error) {
 	c := m.env.Client(mailauth.Config(h.Meta, h.Registration, ""), tok, srv.SessionURL, nil)
-	if _, err := c.MailAccount(ctx); err != nil {
-		return err
+	sess, err := c.Session(ctx)
+	if err == nil {
+		_, err = c.MailAccount(ctx)
+	}
+	if err != nil {
+		return "", err
+	}
+	// The session names the account's address when it can, as in HTTP mode.
+	email, err = mailauth.AccountAddress(sess.Username, email)
+	if err != nil {
+		return "", err
 	}
 	id, err := m.st.SaveAccount(ctx, &store.Account{UserID: store.LocalUser, Email: email, Issuer: h.Meta.Issuer, SessionURL: srv.SessionURL, Token: tok})
 	if err != nil {
-		return err
+		return "", err
 	}
 	m.mu.Lock()
 	delete(m.clients, id)
@@ -300,7 +332,7 @@ func (m *manager) finish(ctx context.Context, email string, srv *mailauth.Server
 	if m.onChange != nil {
 		m.onChange()
 	}
-	return nil
+	return email, nil
 }
 
 func openBrowser(u string) error {

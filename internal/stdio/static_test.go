@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -91,11 +92,19 @@ func TestStaticAccountRejectedToken(t *testing.T) {
 	}
 }
 
-func TestStaticAccountRefusesPrivateAddressByDefault(t *testing.T) {
-	cfg := staticConfig(sessionServer(t, "alice@example.test"), "good")
-	cfg.Net = netguard.Options{}
+// The host named in --session-url may be private, as for a pinned bridge; a discovered one may not.
+func TestStaticAccountPrivateAddress(t *testing.T) {
+	srv := sessionServer(t, "alice@example.test")
+	cfg := staticConfig(srv, "good")
+	cfg.Net = netguard.Options{InsecureTLS: true}
+	if _, err := staticAccount(context.Background(), cfg, noSRV{}); err != nil {
+		t.Fatalf("the named loopback session URL: %v", err)
+	}
+	u, _ := url.Parse(srv.URL)
+	cfg.SessionURL = "alice@private.test"
+	cfg.Net.Resolve = map[string]string{"private.test:443": u.Host}
 	if _, err := staticAccount(context.Background(), cfg, noSRV{}); err == nil {
-		t.Fatal("a loopback session URL must be refused without --allow-private-networks")
+		t.Fatal("a session discovered on a loopback address must be refused without --allow-private-networks")
 	}
 }
 

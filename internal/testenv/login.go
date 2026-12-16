@@ -25,7 +25,7 @@ import (
 func (s *Stalwart) Login(t testing.TB, email, password string) *jmapc.Client {
 	t.Helper()
 	ctx := context.Background()
-	env := mailauth.NewEnv(s.Net())
+	env := mailauth.NewEnv(s.Net(), nil)
 	srv, err := env.Discover(ctx, email)
 	if err != nil {
 		t.Fatal(err)

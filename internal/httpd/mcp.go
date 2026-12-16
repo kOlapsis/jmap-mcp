@@ -130,6 +130,9 @@ func (b *userBackend) Accounts(ctx context.Context) ([]*tools.Account, error) {
 	}
 	out := make([]*tools.Account, 0, len(rows))
 	for _, r := range rows {
+		if !b.s.env.Serves(r.SessionURL) {
+			continue
+		}
 		c, err := b.s.client(ctx, r)
 		if err != nil {
 			return nil, err
@@ -195,7 +198,7 @@ func (s *Server) attachment(w http.ResponseWriter, r *http.Request) {
 	}
 	var acct *store.Account
 	for _, a := range rows {
-		if a.Email == c.Email {
+		if a.Email == c.Email && s.env.Serves(a.SessionURL) {
 			acct = a
 		}
 	}

@@ -85,9 +85,9 @@ In **HTTP mode** (`jmap-mcp serve`) the bridge is at the same time:
    metadata, PKCE S256, [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicators,
    [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) dynamic registration, Client ID Metadata
    Documents, rotating refresh tokens);
-3. an OAuth client of the mail server: its sign-in page asks for the email address, discovers the
-   server, registers itself there once per server, and redirects the user to the mail server's
-   authorization code flow with PKCE. Only after the mail server returns does the bridge issue its
+3. an OAuth client of the mail server: its sign-in page asks for the email address and discovers the
+   server (a bridge pinned with `--session-url` does neither), registers itself there once per
+   server, and redirects the user to the mail server's authorization code flow with PKCE. Only after the mail server returns does the bridge issue its
    own code and tokens.
 
 A single deployment serves users of different mail servers. Each user gets an isolated MCP server
@@ -215,7 +215,9 @@ Stalwart API key. Pass the token in `JMAP_MCP_TOKEN` (or in a file only its owne
 session is opened at start, so a wrong token or URL stops the server with a message, and the account
 is named after the session's username. The token is never a command-line flag, so that it stays out
 of the process list. The session, API, upload and download endpoints must use the same HTTPS
-origin when using a static token. Give the key only the permissions the tools need: on Stalwart, a key with
+origin when using a static token. When `--session-url` is a URL, its host may be on a private
+network without `--allow-private-networks`, as for a pinned bridge (see Pinning below); a session
+discovered from an email address keeps the guard. Give the key only the permissions the tools need: on Stalwart, a key with
 replaced permissions needs at least `authenticate` (sign in), then for example `jmapMailboxGet`,
 `jmapEmailQuery`, `jmapEmailGet`, `jmapThreadGet` and `jmapBlobGet` for reading.
 
@@ -358,8 +360,21 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--read-only` | `false` | Register only the tools that read email (`list_accounts`, `list_mailboxes`, `search_emails`, `get_email`, `get_thread`, `get_attachment`, `list_identities`), plus `connect_account` in local mode. It removes every tool that changes the mailbox, including `send_email` whatever `--enable-send` says. |
 | `--stateless` | `false` | Use stateless MCP Streamable HTTP transport (`serve`) instead of stateful sessions. POST-only; GET and DELETE return 405. |
 | `--allow-private-networks` | `false` | Allow mail servers on private or loopback addresses (for example on the same LAN). It disables part of the SSRF protection. |
-| `--session-url` | | Local mode with a static token: JMAP session URL, or an email address to discover it from. |
+| `--session-url` | none | Pin the bridge to one JMAP server: the session URL, for example `https://mail.example.com/.well-known/jmap`. With a static token, the token's server, which may also be an email address to discover it from. |
 | `--token-file` | | Local mode with a static token: file holding the token, readable only by its owner. `JMAP_MCP_TOKEN` passes the token directly instead. |
+
+**Pinning.** With `--session-url` and no static token, the bridge connects only to that JMAP server. It skips the
+discovery from email addresses, and every setup path (sign-in, `client add`, the `/admin` page)
+refuses another server; `client add` takes the session URL, not an address. Sign-in asks for no
+email address, neither on the sign-in page nor in local mode's `connect_account`, and the account's
+address comes from the JMAP session, which must name it as an email address. Accounts already stored
+for other servers are hidden, not deleted, so they come back if the pin is removed.
+
+The pinned host may resolve to a private address (a server on your LAN), so
+`--allow-private-networks` isn't needed and the two are mutually exclusive: the host name in the pin
+is the one exception to the private-network guard, which stays on for every other host, and a
+redirect from the pinned host to another host is refused. Give the host name in its ASCII form
+(punycode for an internationalized name), without a trailing dot.
 
 ### Behind a reverse proxy under a path
 

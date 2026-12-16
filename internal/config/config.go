@@ -37,10 +37,13 @@ type Config struct {
 	ClientAuth   string
 	ClientHTTP   bool
 
-	// Token is a static bearer credential (an API key or a long-lived access token) for the
-	// local mode; SessionURL is its JMAP session URL, or an email address to discover it from.
-	Token      string
+	// Token is a static bearer credential (an API key or a long-lived access token) for the local mode.
+	Token string
+	// SessionURL is the token's JMAP session URL, or an email address to discover it from.
+	// Without a token, it pins the bridge to that one server.
 	SessionURL string
+	// Pin is SessionURL parsed when it pins the bridge, nil otherwise.
+	Pin *url.URL
 }
 
 // EnvPrefix prefixes the environment variable form of every flag.
@@ -77,7 +80,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.ClientSecret, "client-secret", "", "client add: client secret, empty for a public client")
 	str(&c.ClientAuth, "auth-method", "", "client add: none (default without secret), client_secret_basic (default with a secret) or client_secret_post")
 	boolean(&c.ClientHTTP, "http", "client add: declare the client for the HTTP mode (serve), with the redirect address <public-url>/callback")
-	str(&c.SessionURL, "session-url", "", "stdio with a static token: JMAP session URL, or an email address to discover it from")
+	str(&c.SessionURL, "session-url", "", "the only JMAP session URL to connect to (skips discovery, refuses other servers); with a static token, also an email address to discover it from")
 	str(&tokenFile, "token-file", "", "stdio with a static token: file holding the bearer token (an API key); "+EnvPrefix+"TOKEN passes it directly")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: jmap-mcp [stdio|serve|client add|admin-token|healthcheck|version] [flags]\n\n  stdio         MCP server on standard input and output (default)\n  serve         MCP server over HTTP with OAuth\n  client add <email or JMAP session URL> --client-id ID\n                declare a static OAuth client for the local mode,\n                or for the HTTP mode with --http --public-url URL\n  admin-token   print the token of the /admin page\n  healthcheck   exit 0 when the local HTTP server answers /healthz\n\nFlags (also read from %s<FLAG_NAME>):\n", EnvPrefix)
@@ -115,6 +118,9 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	if err := c.validateResourceURL(); err != nil {
 		return nil, err
 	}
+	if err := c.checkSessionURL(); err != nil {
+		return nil, err
+	}
 	if c.DataDir == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
@@ -129,7 +135,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 // so that it does not show up in the process list: it comes from JMAP_MCP_TOKEN or a file.
 func (c *Config) staticToken(tokenFile string) error {
 	envToken := strings.TrimSpace(os.Getenv(EnvPrefix + "TOKEN"))
-	if tokenFile == "" && envToken == "" && c.SessionURL == "" {
+	if tokenFile == "" && envToken == "" {
 		return nil
 	}
 	if c.Command != "" && c.Command != "stdio" {
@@ -138,8 +144,8 @@ func (c *Config) staticToken(tokenFile string) error {
 	if tokenFile != "" && envToken != "" {
 		return errors.New("give the token once: " + EnvPrefix + "TOKEN or --token-file")
 	}
-	if (tokenFile == "" && envToken == "") || c.SessionURL == "" {
-		return errors.New("a static token and --session-url go together")
+	if c.SessionURL == "" {
+		return errors.New("a static token needs --session-url")
 	}
 	c.Token = envToken
 	if tokenFile != "" {
@@ -148,6 +154,38 @@ func (c *Config) staticToken(tokenFile string) error {
 			return err
 		}
 		c.Token = t
+	}
+	return nil
+}
+
+// checkSessionURL accepts an absolute https URL (http with --dev-allow-http, but not with a static token) without
+// credentials, query or fragment, whose host is plain ASCII, and an email address only with a static token.
+// A URL without a token pins the bridge to it, and its host may be on a private network,
+// so --allow-private-networks, which would lift the guard for every host, is refused then.
+func (c *Config) checkSessionURL() error {
+	hasToken := c.Token != ""
+	switch {
+	case c.SessionURL == "":
+		return nil
+	case !strings.Contains(c.SessionURL, "://"):
+		if hasToken {
+			return nil
+		}
+		return fmt.Errorf("invalid --session-url %q: an email address needs a static token; pin the bridge with the JMAP session URL", c.SessionURL)
+	case c.Net.AllowPrivate && !hasToken:
+		return errors.New("--session-url and --allow-private-networks are mutually exclusive: the session URL's host is already allowed to be on a private network")
+	}
+	u, err := url.Parse(c.SessionURL)
+	switch {
+	case err != nil, u.Hostname() == "", u.Scheme != "https" && (u.Scheme != "http" || !c.Net.AllowHTTP || hasToken):
+		return fmt.Errorf("invalid --session-url %q: want an absolute https URL", c.SessionURL)
+	case u.User != nil, u.RawQuery != "", u.ForceQuery, u.Fragment != "", strings.Contains(c.SessionURL, "#"):
+		return fmt.Errorf("invalid --session-url %q: no user info, query or fragment allowed", c.SessionURL)
+	case strings.ContainsFunc(u.Hostname(), func(r rune) bool { return r >= 0x80 }), strings.HasSuffix(u.Hostname(), "."):
+		return fmt.Errorf("invalid --session-url %q: give the host name in its ASCII (punycode) form, without a trailing dot", c.SessionURL)
+	}
+	if !hasToken {
+		c.Pin = u
 	}
 	return nil
 }

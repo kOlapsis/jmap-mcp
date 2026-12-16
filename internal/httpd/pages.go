@@ -38,11 +38,12 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}co
 
 {{define "login"}}{{template "head" .}}<h1>Connect your mailbox</h1>
 <p><strong>{{.Client}}</strong> asks to {{if .ReadOnly}}read{{else}}read and organize{{end}} your email through this bridge{{if .Host}} (it will receive access at <code>{{.Host}}</code>){{end}}.</p>
-<p class="muted">Enter your email address. You will then sign in on your own mail server's page; your password never goes through this bridge or the assistant.</p>
+{{if .MailServer}}<p class="muted">This bridge connects only to the mail server <code>{{.MailServer}}</code>. You will sign in on its sign-in page; your password never goes through this bridge or the assistant.</p>
+{{else}}<p class="muted">Enter your email address. You will then sign in on your own mail server's page; your password never goes through this bridge or the assistant.</p>{{end}}
 {{if .Error}}<p class="err">{{.Error}}</p>{{end}}
 <form method="post" action="authorize"><input type="hidden" name="request" value="{{.Request}}">
-<label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required autofocus value="{{.Email}}">
-<div class="row"><button type="submit" name="action" value="deny">Deny</button><button class="primary" type="submit" name="action" value="allow">Continue</button></div>
+{{if not .MailServer}}<label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required autofocus value="{{.Email}}">
+{{end}}<div class="row"><button type="submit" name="action" value="deny">Deny</button><button class="primary" type="submit" name="action" value="allow">Continue</button></div>
 </form>{{template "foot"}}{{end}}
 
 {{define "admin"}}{{template "head" .}}<h1>Static mail-server clients</h1>
@@ -51,7 +52,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}co
 {{if .Error}}<p class="err">{{.Error}}</p>{{end}}{{if .Message}}<p>{{.Message}}</p>{{end}}
 {{if .Hosts}}<p class="muted">Configured: {{range .Hosts}}<code>{{.}}</code> {{end}}</p>{{end}}
 <form method="post" action="admin">
-<label for="server">Mail server</label><input id="server" name="server" required placeholder="user@example.com or https://mail.example.com">
+<label for="server">Mail server</label>{{if .PinnedURL}}<input id="server" name="server" required readonly value="{{.PinnedURL}}">{{else}}<input id="server" name="server" required placeholder="user@example.com or https://mail.example.com">{{end}}
 <label for="client_id">Client ID</label><input id="client_id" name="client_id" required autocomplete="off">
 <label for="client_secret">Client secret (empty for a public client)</label><input id="client_secret" name="client_secret" type="password" autocomplete="off">
 <label for="auth_method">Client authentication</label><select id="auth_method" name="auth_method">
@@ -87,7 +88,7 @@ func (s *Server) loginPage(w http.ResponseWriter, id string, p *pending, errMsg 
 	if errMsg != "" {
 		status = http.StatusBadRequest
 	}
-	s.render(w, status, "login", map[string]any{"Title": "Connect your mailbox", "Client": name, "Host": host, "ReadOnly": s.cfg.ReadOnly, "Request": id, "Error": errMsg, "Email": p.Email})
+	s.render(w, status, "login", map[string]any{"Title": "Connect your mailbox", "Client": name, "Host": host, "ReadOnly": s.cfg.ReadOnly, "Request": id, "Error": errMsg, "Email": p.Email, "MailServer": s.env.PinnedHost()})
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +110,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	callback := s.base(r) + "/callback"
-	data := map[string]any{"Title": "Admin", "Callback": callback}
+	data := map[string]any{"Title": "Admin", "Callback": callback, "PinnedURL": s.env.PinnedURL}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		if err := s.saveStatic(r, callback); err != nil {
