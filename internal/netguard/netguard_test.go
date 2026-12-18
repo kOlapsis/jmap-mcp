@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -110,4 +112,19 @@ func TestWithPrivateHostKeepsTheOriginal(t *testing.T) {
 	if len(got.PrivateHosts) != 2 || got.PrivateHosts[1] != "b.test" {
 		t.Fatalf("PrivateHosts = %v", got.PrivateHosts)
 	}
+}
+
+func TestPlainHTTPRefusedBeforeSending(t *testing.T) {
+	var reached atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached.Store(true) }))
+	defer srv.Close()
+	_, err := Options{AllowPrivate: true}.Client(5*time.Second).Post(srv.URL, "text/plain", strings.NewReader("token"))
+	if !errors.Is(err, ErrBlocked) || reached.Load() {
+		t.Fatalf("plain http request not refused before sending: %v (reached %v)", err, reached.Load())
+	}
+	resp, err := Options{AllowPrivate: true, AllowHTTP: true}.Client(5 * time.Second).Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
 }
