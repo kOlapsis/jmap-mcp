@@ -6,11 +6,11 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/httprate v0.16.1
 	github.com/google/jsonschema-go v0.4.4
-	github.com/k3a/html2text v1.5.2
+	github.com/k3a/html2text v1.5.3
 	github.com/mikluko/jmap v0.26.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/net v0.63.0
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	modernc.org/sqlite v1.64.0
 )
@@ -29,7 +29,7 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	github.com/zeebo/xxh3 v1.0.2 // indirect
 	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
