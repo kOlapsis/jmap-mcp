@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,10 +28,16 @@ func (s *Server) registerAccountTools() {
 	if s.opts.Connector == nil {
 		return
 	}
+	var what string
+	if s.opts.PinnedServer != "" {
+		what = "Connect a mail account of " + s.opts.PinnedServer + ", the only mail server this server uses; no email address is needed."
+	} else {
+		what = "Connect a mail account from its email address. The server finds the mail server automatically."
+	}
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "connect_account",
-		Description: "Connect a mail account from its email address. The server finds the mail server automatically and the user signs in " +
-			"in their browser, on the mail server's own page; never ask the user for a password. Set device_flow when the browser is on another machine.",
+		Description: what + " The user signs in in their browser, on the mail server's own page; never ask the user for a password. " +
+			"Set device_flow when the browser is on another machine.",
 		Annotations: &mcp.ToolAnnotations{Title: "Connect account", OpenWorldHint: ptr(true)},
 	}, handler(s.connectAccount))
 }
@@ -40,14 +47,22 @@ type listAccountsInput struct {
 }
 
 func (s *Server) listAccounts(ctx context.Context, _ *mcp.CallToolRequest, in listAccountsInput) (*mcp.CallToolResult, error) {
-	if in.SetDefault != "" {
-		if err := s.opts.Backend.SetDefault(ctx, in.SetDefault); err != nil {
-			return nil, err
-		}
-	}
 	accts, err := s.opts.Backend.Accounts(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if in.SetDefault != "" {
+		// Only a listed account may become the default: a pinned bridge hides the accounts of other servers.
+		i := slices.IndexFunc(accts, func(a *Account) bool { return strings.EqualFold(a.Email, in.SetDefault) })
+		if i < 0 {
+			return nil, fmt.Errorf("unknown account %q", in.SetDefault)
+		}
+		if err := s.opts.Backend.SetDefault(ctx, accts[i].Email); err != nil {
+			return nil, err
+		}
+		for _, a := range accts {
+			a.Default = a == accts[i]
+		}
 	}
 	type view struct {
 		Email   string `json:"email"`
@@ -62,14 +77,30 @@ func (s *Server) listAccounts(ctx context.Context, _ *mcp.CallToolRequest, in li
 }
 
 type connectInput struct {
-	Email      string `json:"email,omitempty" jsonschema:"email address of the account to connect; the user is asked when omitted"`
+	Email      string `json:"email,omitempty" jsonschema:"email address of the account to connect; the user is asked when omitted; ignored when the server is pinned to one mail server"`
 	DeviceFlow bool   `json:"device_flow,omitempty" jsonschema:"use a code typed on another device instead of opening a local browser"`
 }
 
 func (s *Server) connectAccount(ctx context.Context, req *mcp.CallToolRequest, in connectInput) (*mcp.CallToolResult, error) {
-	d := newDialog(req)
-	addr := in.Email
-	if addr == "" {
+	var addr string
+	if s.opts.PinnedServer == "" { // a pinned server names the account itself, so no address is asked or used
+		var res *mcp.CallToolResult
+		var err error
+		if addr, res, err = accountAddress(ctx, newDialog(req), in.Email); err != nil || res != nil {
+			return res, err
+		}
+	}
+	msg, err := s.opts.Connector.Connect(ctx, addr, in.DeviceFlow)
+	if err != nil {
+		return nil, err
+	}
+	return message("%s", msg), nil
+}
+
+// accountAddress returns the address to connect: the model's once the user confirms it, or one the user enters.
+func accountAddress(ctx context.Context, d *dialog, addr string) (string, *mcp.CallToolResult, error) {
+	fromModel := addr != ""
+	if !fromModel {
 		r, res, err := d.ask(ctx, "email", &mcp.ElicitParams{
 			Message: "Email address of the mail account to connect (you will sign in on your mail server's page, not here)",
 			RequestedSchema: &jsonschema.Schema{
@@ -79,36 +110,32 @@ func (s *Server) connectAccount(ctx context.Context, req *mcp.CallToolRequest, i
 			},
 		})
 		if errors.Is(err, errNoElicitation) {
-			return nil, errors.New(`ask the user for their email address and call connect_account again with "email"`)
+			return "", nil, errors.New(`ask the user for their email address and call connect_account again with "email"`)
 		}
 		if err != nil || res != nil {
-			return res, err
+			return "", res, err
 		}
 		if r.Action != "accept" {
-			return nil, errors.New("the user cancelled")
+			return "", nil, errors.New("the user cancelled")
 		}
 		addr, _ = r.Content["email"].(string)
 	}
 	domain, err := jmapc.Domain(addr)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	if in.Email != "" {
+	if fromModel {
 		// The address came from the model, possibly from an email: let the user check it before a browser opens.
 		msg := fmt.Sprintf("Connect the mail account %s? Your browser will open on the sign-in page of the mail server of %s.", addr, domain)
 		res, err := d.confirm(ctx, "confirm_connect:"+strings.ToLower(addr), msg)
 		if err != nil && !errors.Is(err, errNoElicitation) {
-			return nil, err
+			return "", nil, err
 		}
 		if res != nil {
-			return res, nil
+			return "", res, nil
 		}
 	}
-	msg, err := s.opts.Connector.Connect(ctx, addr, in.DeviceFlow)
-	if err != nil {
-		return nil, err
-	}
-	return message("%s", msg), nil
+	return addr, nil, nil
 }
 
 func (s *Server) registerIdentities() {

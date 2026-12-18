@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format follows
 - `jmap-mcp client add --http` declares the static client of the HTTP mode from the command line,
   as the `/admin` page does, with the redirect address `<public URL>/callback` taken from
   `--public-url`. Set `JMAP_MCP_CLIENT_SECRET` to declare a confidential client.
+- `--session-url` without a static token pins the bridge to one JMAP server, in both modes: no
+  discovery, no email prompt at sign-in (the JMAP session names the account), and every setup path
+  refuses another server. The pinned host may be on a private network without
+  `--allow-private-networks`, which a pin refuses; every other host keeps the guard. Accounts of
+  other servers are hidden, not deleted. A session URL given with a static token gets the same
+  exemption.
 
 ### Removed
 

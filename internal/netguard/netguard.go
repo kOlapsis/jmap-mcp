@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -17,9 +19,17 @@ import (
 // Options relaxes the guard. The zero value is the production policy.
 type Options struct {
 	AllowPrivate bool              // allow loopback, private and link-local destinations
+	PrivateHosts []string          // host names (any port, any case) allowed to resolve to non-public addresses
 	AllowHTTP    bool              // allow plain http:// URLs (development only)
 	InsecureTLS  bool              // skip TLS verification (development only)
 	Resolve      map[string]string // "host:port" -> "ip:port" overrides (development only)
+}
+
+// WithPrivateHost returns a copy of o that also lets host resolve to non-public addresses.
+// The copy has its own PrivateHosts, so the caller's slice is left untouched.
+func (o Options) WithPrivateHost(host string) Options {
+	o.PrivateHosts = append(slices.Clone(o.PrivateHosts), host)
+	return o
 }
 
 // ErrBlocked is returned when a destination is refused by the policy.
@@ -73,11 +83,22 @@ func (o Options) CheckURL(raw string) error {
 	return fmt.Errorf("%w: only https URLs are accepted (%s)", ErrBlocked, u.Redacted())
 }
 
+// privateHost reports whether the host of a "host:port" address may reach non-public addresses.
+func (o Options) privateHost(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(o.PrivateHosts, func(h string) bool { return strings.EqualFold(h, host) })
+}
+
 // Client returns an HTTP client enforcing the policy on every request, redirect and connection.
 func (o Options) Client(timeout time.Duration) *http.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	o.PrivateHosts = slices.Clone(o.PrivateHosts)
+	unguarded := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	guarded := unguarded // the same settings, plus the Control hook below
 	if !o.AllowPrivate {
-		dialer.Control = func(_, address string, _ syscall.RawConn) error {
+		guarded.Control = func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
 			if err != nil || !PublicAddr(ap.Addr()) {
 				return fmt.Errorf("%w: %s resolves to a non-public address", ErrBlocked, address)
@@ -88,10 +109,14 @@ func (o Options) Client(timeout time.Duration) *http.Client {
 	tr := &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			d := &guarded
+			if o.privateHost(addr) {
+				d = &unguarded
+			}
 			if to, ok := o.Resolve[addr]; ok {
 				addr = to
 			}
-			return dialer.DialContext(ctx, network, addr)
+			return d.DialContext(ctx, network, addr)
 		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,

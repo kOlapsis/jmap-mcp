@@ -40,7 +40,7 @@ func TestStaticToken(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Token != "API_abc" || c.SessionURL != url {
+		if c.Token != "API_abc" || c.SessionURL != url || c.Pin != nil {
 			t.Fatalf("%+v", c)
 		}
 	})
@@ -61,8 +61,8 @@ func TestStaticToken(t *testing.T) {
 		args []string
 		want string
 	}{
-		"token without session url":        {env: "API_x", args: []string{"stdio"}, want: "go together"},
-		"session url without token":        {args: []string{"stdio", "--session-url", url}, want: "go together"},
+		"token without session url":        {env: "API_x", args: []string{"stdio"}, want: "needs --session-url"},
+		"address without token":            {args: []string{"stdio", "--session-url", "alice@example.com"}, want: "needs a static token"},
 		"two token sources":                {env: "API_x", args: []string{"--token-file", "unopened", "--session-url", url}, want: "once"},
 		"static token with serve":          {env: "API_x", args: []string{"serve", "--session-url", url}, want: "local mode"},
 		"token is not a flag":              {args: []string{"--token", "dummy"}, want: "not defined"},
@@ -280,4 +280,48 @@ func TestClientHTTPFlags(t *testing.T) {
 			t.Fatal("ClientHTTP = true, want false by default")
 		}
 	})
+}
+
+func TestSessionURLPin(t *testing.T) {
+	const good = "https://srv.example.com/.well-known/jmap"
+	cfg, err := Parse([]string{"serve", "--session-url", good}, io.Discard)
+	if err != nil || cfg.SessionURL != good || cfg.Pin == nil || cfg.Pin.String() != good {
+		t.Fatalf("%v %+v", err, cfg)
+	}
+	t.Setenv(EnvPrefix+"SESSION_URL", good)
+	if cfg, err = Parse([]string{"serve"}, io.Discard); err != nil || cfg.SessionURL != good {
+		t.Fatalf("environment: %v %+v", err, cfg)
+	}
+	for _, bad := range []string{"ftp://x", "https://u:p@x/", "https://x/?a=1", "https://x/#f", "/relative/path", "http://x/.well-known/jmap", "https://:443/.well-known/jmap", "https://x/a#", "https://mäil.example/x", "https://mail.lan./x"} {
+		if _, err := Parse([]string{"serve", "--session-url", bad}, io.Discard); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if _, err := Parse([]string{"serve", "--dev-allow-http", "--session-url", "http://x/.well-known/jmap"}, io.Discard); err != nil {
+		t.Errorf("http refused with --dev-allow-http: %v", err)
+	}
+}
+
+func TestSessionURLExcludesAllowPrivateNetworks(t *testing.T) {
+	const good = "https://srv.example.com/.well-known/jmap"
+	_, err := Parse([]string{"serve", "--allow-private-networks", "--session-url", good}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "--session-url") || !strings.Contains(err.Error(), "--allow-private-networks") {
+		t.Errorf("a pin with --allow-private-networks: %v", err)
+	}
+	if _, err := Parse([]string{"serve", "--allow-private-networks"}, io.Discard); err != nil {
+		t.Errorf("--allow-private-networks without a pin: %v", err)
+	}
+}
+
+func TestSessionURLWithStaticToken(t *testing.T) {
+	const url = "https://srv.example.com/.well-known/jmap"
+	t.Setenv(EnvPrefix+"TOKEN", "API_abc")
+	if c, err := Parse([]string{"stdio", "--allow-private-networks", "--session-url", url}, io.Discard); err != nil || c.Pin != nil {
+		t.Errorf("--allow-private-networks with a token: %v %+v", err, c)
+	}
+	for _, bad := range []string{"http://x/.well-known/jmap", "https://x/a#", "https://mäil.example/x"} {
+		if _, err := Parse([]string{"stdio", "--dev-allow-http", "--session-url", bad}, io.Discard); err == nil {
+			t.Errorf("%q accepted with a token", bad)
+		}
+	}
 }

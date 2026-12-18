@@ -44,6 +44,8 @@ type Server struct {
 	version string
 	mount   mount
 
+	cimdHTTP *http.Client
+
 	mu      sync.Mutex
 	servers map[string]*tools.Server
 	clients map[string]*jmapc.Client
@@ -65,7 +67,7 @@ func New(cfg *config.Config, version string, log *slog.Logger) (*Server, error) 
 		return nil, err
 	}
 	log.Info("store opened", "dir", cfg.DataDir, "key", source)
-	return &Server{cfg: cfg, st: st, env: mailauth.NewEnv(cfg.Net), log: log, version: version, mount: m,
+	return &Server{cfg: cfg, st: st, env: mailauth.NewEnv(cfg.Net, cfg.Pin), cimdHTTP: cfg.Net.Client(30 * time.Second), log: log, version: version, mount: m,
 		servers: map[string]*tools.Server{}, clients: map[string]*jmapc.Client{}, cimd: map[string]cachedClient{}}, nil
 }
 

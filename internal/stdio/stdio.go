@@ -33,6 +33,7 @@ const maxAttachmentFile = 200 << 20
 func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logger) error {
 	b := &backend{cfg: cfg, log: log}
 	var connector tools.Connector
+	var pinned string
 	if cfg.Token != "" {
 		acct, err := staticAccount(ctx, cfg, net.DefaultResolver)
 		if err != nil {
@@ -47,9 +48,9 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		}
 		defer mgr.Close()
 		b.mgr = mgr
-		connector = mgr
+		connector, pinned = mgr, mgr.env.PinnedHost()
 	}
-	srv := tools.New(tools.Options{Backend: b, Connector: connector, SendEnabled: cfg.EnableSend, ReadOnly: cfg.ReadOnly, Mode: "stdio", Version: version, Title: cfg.Name, Logger: log})
+	srv := tools.New(tools.Options{Backend: b, Connector: connector, PinnedServer: pinned, SendEnabled: cfg.EnableSend, ReadOnly: cfg.ReadOnly, Mode: "stdio", Version: version, Title: cfg.Name, Logger: log})
 	if b.mgr != nil {
 		b.mgr.onChange = func() { srv.Sync(context.WithoutCancel(ctx)) }
 	}
@@ -75,7 +76,12 @@ func staticAccount(ctx context.Context, cfg *config.Config, r jmapc.Resolver) (*
 	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil {
 		return nil, errors.New("a static token requires an HTTPS session URL without user info")
 	}
-	hc := cfg.Net.Client(60 * time.Second)
+	n := cfg.Net
+	if sessionURL == cfg.SessionURL {
+		// The operator named this host, so it may be on a private network, as for a pinned bridge.
+		n = n.WithPrivateHost(origin.Hostname())
+	}
+	hc := n.Client(60 * time.Second)
 	hc.Transport = &staticTransport{base: hc.Transport, origin: origin, token: cfg.Token}
 	c := &jmapc.Client{HTTP: hc, SessionURL: sessionURL}
 	s, err := c.Session(ctx)

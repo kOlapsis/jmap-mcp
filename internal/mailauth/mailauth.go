@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/net/publicsuffix"
@@ -76,23 +77,64 @@ type Env struct {
 	HTTP     *http.Client
 	Net      netguard.Options
 	Resolver jmapc.Resolver
+	// PinnedURL is the only JMAP session URL this bridge connects to, "" when not pinned.
+	PinnedURL string
+	// pinnedHost is the host name of PinnedURL, pinnedKey its normalized form.
+	pinnedHost string
+	pinnedKey  sessionKey
 }
 
 // NewEnv returns an Env enforcing the network policy.
-func NewEnv(n netguard.Options) *Env {
-	return &Env{HTTP: n.Client(30 * time.Second), Net: n, Resolver: net.DefaultResolver}
+func NewEnv(n netguard.Options, pin *url.URL) *Env {
+	if pin == nil {
+		return &Env{HTTP: n.Client(30 * time.Second), Net: n, Resolver: net.DefaultResolver}
+	}
+	pinnedHost := pin.Hostname()
+	hc := n.WithPrivateHost(pinnedHost).Client(30 * time.Second)
+	hc.Transport = asciiHostsOnly{hc.Transport}
+	checkRedirect := hc.CheckRedirect
+	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// A redirect from the pinned host must stay on it, so the pinned server can't send the bridge
+		// elsewhere. Redirects from other hosts, such as an authorization server's, keep the usual policy.
+		if strings.EqualFold(via[len(via)-1].URL.Hostname(), pinnedHost) && !strings.EqualFold(req.URL.Hostname(), pinnedHost) {
+			return fmt.Errorf("%w: redirect from the pinned host to %s", netguard.ErrBlocked, req.URL.Hostname())
+		}
+		return checkRedirect(req, via)
+	}
+	return &Env{HTTP: hc, Net: n, Resolver: net.DefaultResolver, PinnedURL: pin.String(), pinnedHost: pinnedHost, pinnedKey: urlKey(pin)}
 }
+
+// asciiHostsOnly refuses requests to non-ASCII host names. net/http maps such a name to its ASCII form
+// before dialing, so it could reach the pinned host while the host comparisons here see a different name.
+type asciiHostsOnly struct{ http.RoundTripper }
+
+func (t asciiHostsOnly) RoundTrip(req *http.Request) (*http.Response, error) {
+	if host := req.URL.Hostname(); strings.ContainsFunc(host, func(r rune) bool { return r >= 0x80 }) {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, fmt.Errorf("%w: non-ASCII host name %s", netguard.ErrBlocked, host)
+	}
+	return t.RoundTripper.RoundTrip(req)
+}
+
+// PinnedHost returns the host name of the pinned JMAP server, "" when not pinned.
+func (e *Env) PinnedHost() string { return e.pinnedHost }
 
 // Context carries the guarded HTTP client for golang.org/x/oauth2.
 func (e *Env) Context(ctx context.Context) context.Context {
 	return context.WithValue(ctx, oauth2.HTTPClient, e.HTTP)
 }
 
-// Discover finds the JMAP session and the authorization server for an email address.
+// Discover finds the JMAP session and the authorization server for an email address, or the pinned ones;
+// the email is ignored when the bridge is pinned.
 func (e *Env) Discover(ctx context.Context, email string) (*Server, error) {
-	sessionURL, err := jmapc.DiscoverSession(ctx, e.HTTP, e.Resolver, email)
-	if err != nil {
-		return nil, err
+	sessionURL := e.PinnedURL
+	if sessionURL == "" {
+		var err error
+		if sessionURL, err = jmapc.DiscoverSession(ctx, e.HTTP, e.Resolver, email); err != nil {
+			return nil, err
+		}
 	}
 	meta, prm, err := e.discoverAuthServer(ctx, sessionURL)
 	if err != nil {
@@ -108,6 +150,52 @@ func (e *Env) Discover(ctx context.Context, email string) (*Server, error) {
 		srv.Resource, srv.ResourceScopes = prm.Resource, prm.ScopesSupported
 	}
 	return srv, nil
+}
+
+// Serves reports whether the bridge may connect to the server of sessionURL: any one unless pinned.
+func (e *Env) Serves(sessionURL string) bool {
+	if e.PinnedURL == "" {
+		return true
+	}
+	key, ok := normalizeURL(sessionURL)
+	return ok && key == e.pinnedKey
+}
+
+// normalizeURL returns the urlKey of raw; ok is false for URLs that cannot name a JMAP session.
+func normalizeURL(raw string) (key sessionKey, ok bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil || u.Hostname() == "" ||
+		strings.Contains(raw, "#") {
+		return sessionKey{}, false
+	}
+	return urlKey(u), true
+}
+
+// sessionKey identifies a session URL up to the case of scheme and host, a default or empty port and a trailing slash.
+type sessionKey struct{ scheme, host, port, path string }
+
+// urlKey returns the sessionKey of u.
+func urlKey(u *url.URL) sessionKey {
+	k := sessionKey{strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), u.Port(), strings.TrimSuffix(u.EscapedPath(), "/")}
+	if k.port == defaultPorts[k.scheme] {
+		k.port = ""
+	}
+	return k
+}
+
+var defaultPorts = map[string]string{"https": "443", "http": "80"}
+
+// AccountAddress returns the address to store an account under: the session's username when
+// it is an email address, otherwise fallback.
+func AccountAddress(username, fallback string) (string, error) {
+	local, domain, ok := strings.Cut(username, "@")
+	if ok && local != "" && domain != "" && !strings.Contains(domain, "@") && !strings.ContainsFunc(username, unicode.IsSpace) {
+		return strings.ToLower(username), nil
+	}
+	if fallback == "" {
+		return "", errors.New("the mail server did not name the account's address")
+	}
+	return fallback, nil
 }
 
 // SameSite reports whether two host names share their registrable domain (eTLD+1).
@@ -313,7 +401,7 @@ func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, 
 	return nil, fmt.Errorf("dynamic client registration refused: %w", errors.Join(errs...))
 }
 
-// StaticClient validates a client declared by the operator for server (an email address or a JMAP session URL) and returns the metadata of its authorization server.
+// StaticClient validates a client declared by the operator for server (an email address or a JMAP session URL, only the pinned URL when pinned) and returns the metadata of its authorization server.
 func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) (*Meta, error) {
 	switch {
 	case r.ClientID == "":
@@ -325,7 +413,12 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 	}
 	r.Static = true
 	server = strings.TrimSpace(server)
-	if strings.Contains(server, "@") {
+	switch {
+	case !e.Serves(server):
+		return nil, fmt.Errorf("this bridge is pinned to %s: declare the client for that session URL", e.PinnedURL)
+	case e.PinnedURL != "" || strings.Contains(server, "@"):
+		// Under a pin, server is the pinned URL: Discover takes the pinned session and checks its authorization
+		// server as sign-in will, so a client declared here can't fail later at sign-in.
 		srv, err := e.Discover(ctx, server)
 		if err != nil {
 			return nil, err
@@ -453,7 +546,7 @@ type Renew func(redeem func(*oauth2.Token) (*oauth2.Token, error)) (*oauth2.Toke
 func (e *Env) Client(cfg *oauth2.Config, tok *oauth2.Token, sessionURL string, renew Renew) *jmapc.Client {
 	src := &renewingSource{cfg: cfg, ctx: e.Context(context.Background()), renew: renew, tok: tok}
 	return &jmapc.Client{
-		HTTP:       &http.Client{Timeout: e.HTTP.Timeout, CheckRedirect: e.HTTP.CheckRedirect, Transport: &BearerTransport{Source: src, Base: e.HTTP.Transport}},
+		HTTP:       &http.Client{Timeout: e.HTTP.Timeout, CheckRedirect: e.HTTP.CheckRedirect, Transport: &BearerTransport{Source: src, Base: e.HTTP.Transport, OnlyHost: e.pinnedHost}},
 		SessionURL: sessionURL,
 	}
 }
@@ -461,12 +554,19 @@ func (e *Env) Client(cfg *oauth2.Config, tok *oauth2.Token, sessionURL string, r
 // BearerTransport adds the token to requests, except after a redirect to another host,
 // unlike oauth2.Transport which would hand the token to whatever host a server redirects to.
 type BearerTransport struct {
-	Source oauth2.TokenSource
-	Base   http.RoundTripper
+	Source   oauth2.TokenSource
+	Base     http.RoundTripper
+	OnlyHost string // requests to any other host are refused before a token is attached
 }
 
 // RoundTrip implements http.RoundTripper.
 func (t *BearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.OnlyHost != "" && !strings.EqualFold(req.URL.Hostname(), t.OnlyHost) {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, fmt.Errorf("%w: %s is not the pinned host %s", netguard.ErrBlocked, req.URL.Hostname(), t.OnlyHost)
+	}
 	first := req
 	for first.Response != nil && first.Response.Request != nil {
 		first = first.Response.Request

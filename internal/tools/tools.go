@@ -43,15 +43,17 @@ type Connector interface {
 
 // Options configures the MCP server.
 type Options struct {
-	Backend     Backend
-	Connector   Connector
-	SendEnabled bool
-	ReadOnly    bool
-	Mode        string
-	Version     string
-	Title       string // display name for MCP clients; empty means defaultTitle
-	Logger      *slog.Logger
-	Now         func() time.Time
+	Backend   Backend
+	Connector Connector
+	// PinnedServer is the host of the only mail server Connector signs in to, "" when it discovers it from an address.
+	PinnedServer string
+	SendEnabled  bool
+	ReadOnly     bool
+	Mode         string
+	Version      string
+	Title        string // display name for MCP clients; empty means defaultTitle
+	Logger       *slog.Logger
+	Now          func() time.Time
 }
 
 // Server is an MCP server whose optional tools follow the capabilities of the connected accounts.
@@ -289,6 +291,9 @@ func (s *Server) account(ctx context.Context, d *dialog, name string) (*Account,
 	}
 	if len(accts) == 0 {
 		if s.opts.Connector != nil {
+			if s.opts.PinnedServer != "" {
+				return nil, nil, errors.New("no mail account is connected yet: call connect_account")
+			}
 			return nil, nil, errors.New("no mail account is connected yet: call connect_account with the user's email address")
 		}
 		return nil, nil, errors.New("no mail account is connected")

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,6 +62,55 @@ func TestRedirectToHTTPRefused(t *testing.T) {
 	_, err := Options{AllowPrivate: true, InsecureTLS: true}.Client(5 * time.Second).Get(srv.URL)
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("redirect to http not blocked: %v", err)
+	}
+}
+
+// pinnedFixture serves h over TLS for pinned.test and other.test, with only pinned.test exempt from the guard.
+func pinnedFixture(t *testing.T, h http.Handler) (Options, string) {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	port := u.Port()
+	return Options{PrivateHosts: []string{"Pinned.Test"}, InsecureTLS: true, Resolve: map[string]string{
+		"pinned.test:" + port: u.Host, "other.test:" + port: u.Host,
+	}}, port
+}
+
+func TestPrivateHostsExempt(t *testing.T) {
+	o, port := pinnedFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	c := o.Client(5 * time.Second)
+	resp, err := c.Get("https://pinned.test:" + port + "/")
+	if err != nil {
+		t.Fatalf("pinned host refused: %v", err)
+	}
+	resp.Body.Close()
+	if _, err := c.Get("https://other.test:" + port + "/"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("other host reached a private address: %v", err)
+	}
+}
+
+func TestPrivateHostsRedirect(t *testing.T) {
+	var port string
+	o, p := pinnedFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://other.test:"+port+"/", http.StatusFound)
+	}))
+	port = p
+	if _, err := o.Client(5 * time.Second).Get("https://pinned.test:" + port + "/"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("redirect to another private host not blocked: %v", err)
+	}
+}
+
+func TestWithPrivateHostKeepsTheOriginal(t *testing.T) {
+	hosts := make([]string, 1, 4) // spare capacity: an append without a clone would write into it
+	hosts[0] = "a.test"
+	o := Options{PrivateHosts: hosts}
+	got := o.WithPrivateHost("b.test")
+	if hosts[:2][1] != "" {
+		t.Fatalf("original changed: %v", hosts[:2])
+	}
+	if len(got.PrivateHosts) != 2 || got.PrivateHosts[1] != "b.test" {
+		t.Fatalf("PrivateHosts = %v", got.PrivateHosts)
 	}
 }
 

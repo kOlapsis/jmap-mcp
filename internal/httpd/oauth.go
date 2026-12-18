@@ -196,7 +196,7 @@ func (s *Server) lookupClient(ctx context.Context, id string) (*store.Client, er
 	if err != nil || u.Path == "" || u.Path == "/" || u.Fragment != "" {
 		return nil, errors.New("invalid client id URL")
 	}
-	if err := s.env.Net.CheckURL(id); err != nil {
+	if err := s.cfg.Net.CheckURL(id); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, id, nil)
@@ -204,7 +204,7 @@ func (s *Server) lookupClient(ctx context.Context, id string) (*store.Client, er
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.env.HTTP.Do(req)
+	resp, err := s.cimdHTTP.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -343,14 +343,23 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.TrimSpace(r.PostFormValue("email"))
-	if _, err := jmapc.Domain(email); err != nil {
+	if s.env.PinnedURL != "" {
+		email = "" // the session names the account's address
+	} else if _, err := jmapc.Domain(email); err != nil {
 		s.loginPage(w, id, p, "Enter a valid email address.")
 		return
 	}
 	srv, err := s.env.Discover(r.Context(), email)
 	if err != nil {
-		s.log.Info("discovery failed", "domain", domainOf(email), "err", err)
-		s.loginPage(w, id, p, "No compatible mail server was found for this address (JMAP with OAuth is required).")
+		var msg string
+		if pinned := s.env.PinnedHost(); pinned != "" {
+			s.log.Info("pinned server discovery failed", "server", pinned, "err", err)
+			msg = "The mail server " + pinned + " could not be used for sign-in (JMAP with OAuth is required)."
+		} else {
+			s.log.Info("discovery failed", "domain", domainOf(email), "err", err)
+			msg = "No compatible mail server was found for this address (JMAP with OAuth is required)."
+		}
+		s.loginPage(w, id, p, msg)
 		return
 	}
 	callback := s.base(r) + "/callback"
@@ -374,7 +383,11 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: authCookie, Value: p.Cookie, Path: "/", MaxAge: int(requestTTL.Seconds()), //nolint:gosec // Secure is off only for a plain-http development URL
 		HttpOnly: true, Secure: strings.HasPrefix(s.base(r), "https://"), SameSite: http.SameSiteLaxMode})
 	cfg := mailauth.AuthConfig(h.Meta, h.Registration, callback, srv.ResourceScopes)
-	http.Redirect(w, r, cfg.AuthCodeURL(id, append(mailauth.ResourceOptions(p.MailResource), oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("login_hint", p.Email), oauth2.SetAuthURLParam("nonce", p.Nonce))...), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
+	opts := append(mailauth.ResourceOptions(p.MailResource), oauth2.S256ChallengeOption(p.Verifier), oauth2.SetAuthURLParam("nonce", p.Nonce))
+	if p.Email != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("login_hint", p.Email))
+	}
+	http.Redirect(w, r, cfg.AuthCodeURL(id, opts...), http.StatusFound) //nolint:gosec // the discovered mail authorization endpoint
 }
 
 const authCookie = "jmap_mcp_auth"
@@ -429,6 +442,10 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.redirectError(w, r, p, "access_denied", "the mail server refused: "+e)
 		return
 	}
+	if !s.env.Serves(p.SessionURL) {
+		s.redirectError(w, r, p, "access_denied", "this bridge no longer connects to that mail server")
+		return
+	}
 	h, err := s.st.Host(r.Context(), p.Issuer, hostKind)
 	if err != nil {
 		s.redirectError(w, r, p, "server_error", "unknown mail server")
@@ -460,15 +477,17 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The user is the subject of the verified ID token; without OpenID, the session (same domain as the issuer) names it.
-	subject, email := sub, p.Email
+	subject := sub
 	if subject == "" {
 		subject = sess.Username
 	}
 	if subject == "" {
 		subject = p.Email
 	}
-	if strings.Contains(sess.Username, "@") {
-		email = strings.ToLower(sess.Username)
+	email, err := mailauth.AccountAddress(sess.Username, p.Email)
+	if err != nil {
+		s.redirectError(w, r, p, "access_denied", err.Error())
+		return
 	}
 	userID, err := s.st.UpsertUser(r.Context(), p.Issuer, subject)
 	if err == nil {

@@ -3,9 +3,11 @@ package httpd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -15,14 +17,17 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/oauth2"
 
 	"github.com/kOlapsis/jmap-mcp/internal/config"
+	"github.com/kOlapsis/jmap-mcp/internal/mailauth"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
 	"github.com/kOlapsis/jmap-mcp/internal/netguard"
 	"github.com/kOlapsis/jmap-mcp/internal/store"
@@ -92,7 +97,7 @@ func mailResolve(m *fakeMail) map[string]string {
 
 var requestField = regexp.MustCompile(`name="request" value="([^"]+)"`)
 
-// authorize plays the user's browser from an authorization URL of the bridge to the client redirect.
+// authorize plays the user's browser from an authorization URL of the bridge to the client redirect, without email when empty.
 // login, when set, stands in for the mail server's own sign-in page and returns the URL it would redirect to.
 func (b *bridge) authorize(authURL, email string) (url.Values, error) {
 	return b.authorizeWith(authURL, email, nil)
@@ -117,7 +122,11 @@ func (b *bridge) authorizeWith(authURL, email string, login func(string) (string
 	if m == nil {
 		return nil, fmt.Errorf("no consent form (HTTP %d): %s", resp.StatusCode, page)
 	}
-	resp, err = hc.PostForm(b.base()+"/authorize", url.Values{"request": {string(m[1])}, "email": {email}, "action": {"allow"}})
+	form := url.Values{"request": {string(m[1])}, "action": {"allow"}}
+	if email != "" {
+		form.Set("email", email)
+	}
+	resp, err = hc.PostForm(b.base()+"/authorize", form)
 	for hops := 0; err == nil && hops < 10; hops++ {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -289,7 +298,13 @@ func pkce() (string, string) {
 
 func (c *oauthClient) login(t *testing.T) map[string]any {
 	t.Helper()
-	q, err := c.b.authorize(c.authURL(nil), "alice@example.com")
+	return c.loginAs(t, "alice@example.com")
+}
+
+// loginAs is login with the address submitted on the sign-in page, "" to submit none.
+func (c *oauthClient) loginAs(t *testing.T, email string) map[string]any {
+	t.Helper()
+	q, err := c.b.authorize(c.authURL(nil), email)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,6 +838,324 @@ func TestDisplayName(t *testing.T) {
 	}
 }
 
+func pinnedBridge(t *testing.T, mail *fakeMail) *bridge {
+	t.Helper()
+	return newBridgeWith(t, mailResolve(mail), func(c *config.Config) { c.Pin = mustURL("https://example.com/.well-known/jmap") })
+}
+
+func TestPinnedBridgeConfiguresEnv(t *testing.T) {
+	b := pinnedBridge(t, newFakeMail(t))
+	if b.srv.env.PinnedURL != "https://example.com/.well-known/jmap" || b.srv.env.PinnedHost() != "example.com" {
+		t.Fatalf("pin %q, host %q", b.srv.env.PinnedURL, b.srv.env.PinnedHost())
+	}
+	if b := newBridge(t, nil); b.srv.env.PinnedURL != "" || b.srv.env.PinnedHost() != "" {
+		t.Fatalf("unpinned bridge: pin %q, host %q", b.srv.env.PinnedURL, b.srv.env.PinnedHost())
+	}
+}
+
+// failSRV fails the test when the bridge looks up an email domain.
+type failSRV struct{ t *testing.T }
+
+func (r failSRV) LookupSRV(context.Context, string, string, string) (string, []*net.SRV, error) {
+	r.t.Error("a pinned bridge must not discover the JMAP server")
+	return "", nil, errors.New("unexpected lookup")
+}
+
+func TestPinnedSignInIgnoresTheSubmittedAddress(t *testing.T) {
+	mail := newFakeMail(t)
+	b := pinnedBridge(t, mail)
+	b.srv.env.Resolver = failSRV{t}
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+
+	q, err := b.authorize(c.authURL(nil), "bob@other.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Get("code") == "" || q.Get("error") != "" {
+		t.Fatalf("authorization response: %v", q)
+	}
+	if len(mail.loginHints) != 1 || mail.loginHints[0] != "" {
+		t.Fatalf("login hints sent to the mail server: %q", mail.loginHints)
+	}
+	userID, err := b.srv.st.UpsertUser(context.Background(), mailIssuer, "alice@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accounts, err := b.srv.st.Accounts(context.Background(), userID); err != nil || len(accounts) != 1 || accounts[0].Email != "alice@example.com" {
+		t.Fatalf("stored accounts: %v %+v", err, accounts)
+	}
+}
+
+func TestPinnedSignInWhenTheServerIsDown(t *testing.T) {
+	b := newBridgeWith(t, nil, func(c *config.Config) { c.Pin = mustURL("https://mail.invalid/.well-known/jmap") })
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+
+	_, err := b.authorize(c.authURL(nil), "")
+	if err == nil || !strings.Contains(err.Error(), "The mail server mail.invalid could not be used for sign-in") || strings.Contains(err.Error(), "for this address") {
+		t.Fatalf("authorization error: %v", err)
+	}
+}
+
+func TestPinnedAdminPageShowsThePinnedServer(t *testing.T) {
+	b := pinnedBridge(t, newFakeMail(t))
+	req, _ := http.NewRequest(http.MethodGet, b.http.URL+"/admin", nil)
+	req.SetBasicAuth("admin", b.srv.AdminToken())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(page), `readonly value="https://example.com/.well-known/jmap"`) || strings.Contains(string(page), "user@example.com") {
+		t.Fatalf("admin page of a pinned bridge: %s", page)
+	}
+}
+
+func TestPinnedSignIn(t *testing.T) {
+	mail := newFakeMail(t)
+	b := pinnedBridge(t, mail)
+	ctx := context.Background()
+
+	status, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("registration: %d %v", status, reg)
+	}
+	resp, err := http.Get((&oauthClient{b: b, id: reg["client_id"].(string)}).authURL(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if strings.Contains(string(page), `name="email"`) || !strings.Contains(string(page), "<code>example.com</code>") {
+		t.Fatalf("sign-in page of a pinned bridge: %s", page)
+	}
+
+	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
+		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
+			RedirectURIs: []string{clientRedirect}, ClientName: "pinned e2e client", TokenEndpointAuthMethod: "none",
+			GrantTypes: []string{"authorization_code", "refresh_token"},
+		}},
+		RedirectURL:         clientRedirect,
+		RequestRefreshToken: true,
+		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+			q, err := b.authorize(args.URL, "")
+			if err != nil {
+				return nil, err
+			}
+			return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "pinned-e2e", Version: "1"}, nil).Connect(ctx,
+		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", OAuthHandler: h}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_accounts", Arguments: map[string]any{}})
+	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "alice@example.com") {
+		t.Fatalf("list_accounts: %v %+v", err, res)
+	}
+	if len(mail.loginHints) != 1 || mail.loginHints[0] != "" {
+		t.Fatalf("login hints sent to the mail server: %q", mail.loginHints)
+	}
+}
+
+func TestPinnedSignInNeedsAnAddress(t *testing.T) {
+	mail := newFakeMail(t)
+	mail.username = "alice"
+	b := pinnedBridge(t, mail)
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+
+	q, err := b.authorize(c.authURL(nil), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Get("error") != "access_denied" || !strings.Contains(q.Get("error_description"), "account's address") || q.Get("code") != "" {
+		t.Fatalf("authorization response: %v", q)
+	}
+	// The user the session names ("alice") would own any stored account.
+	userID, err := b.srv.st.UpsertUser(context.Background(), mailIssuer, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accounts, err := b.srv.st.Accounts(context.Background(), userID); err != nil || len(accounts) != 0 {
+		t.Fatalf("stored accounts: %v %v", accounts, err)
+	}
+}
+
+func TestPinnedIgnoresOtherServers(t *testing.T) {
+	const pin = "https://example.com/.well-known/jmap"
+	for _, c := range []struct {
+		name string
+		pin  string
+		want []string
+	}{
+		{"unpinned", "", []string{"alice@example.com", "alice@other.example"}},
+		{"pinned", pin, []string{"alice@example.com"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.Pin = mustURL(c.pin) })
+			ctx := context.Background()
+			host := &store.Host{Meta: &mailauth.Meta{}, Registration: &mailauth.Registration{AuthMethod: "none"}}
+			// Only an unpinned bridge stores the other host, so a pinned one fails here unless it skips that account.
+			issuers := []string{mailIssuer}
+			if c.pin == "" {
+				issuers = append(issuers, "https://other.example")
+			}
+			for _, iss := range issuers {
+				if err := b.srv.st.SaveHost(ctx, iss, hostKind, host); err != nil {
+					t.Fatal(err)
+				}
+			}
+			user, _ := b.srv.st.UpsertUser(ctx, mailIssuer, "alice@example.com")
+			for _, a := range []*store.Account{
+				{UserID: user, Email: "alice@example.com", Issuer: mailIssuer, SessionURL: pin, Token: &oauth2.Token{AccessToken: "at"}},
+				{UserID: user, Email: "alice@other.example", Issuer: "https://other.example", SessionURL: "https://other.example/.well-known/jmap", Token: &oauth2.Token{AccessToken: "at"}},
+			} {
+				if _, err := b.srv.st.SaveAccount(ctx, a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			accts, err := (&userBackend{s: b.srv, user: user}).Accounts(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, a := range accts {
+				got = append(got, a.Email)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Fatalf("accounts %v, want %v", got, c.want)
+			}
+			// The stored rows stay, so the other account returns once the pin is removed.
+			if rows, _ := b.srv.st.Accounts(ctx, user); len(rows) != 2 {
+				t.Fatalf("%d stored accounts, want 2", len(rows))
+			}
+		})
+	}
+}
+
+func TestPinnedCallbackRefusesAnotherServer(t *testing.T) {
+	b := pinnedBridge(t, newFakeMail(t))
+	err := b.srv.st.SaveAuthRequest(context.Background(), "state1", &pending{Issuer: "https://other.example", SessionURL: "https://other.example/.well-known/jmap",
+		RedirectURI: clientRedirect, Cookie: "ck"}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodGet, b.http.URL+"/callback?state=state1&code=c", nil)
+	req.AddCookie(&http.Cookie{Name: authCookie, Value: "ck"})
+	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	if loc == nil || loc.Query().Get("error") != "access_denied" || !strings.Contains(loc.Query().Get("error_description"), "no longer connects to that mail server") {
+		t.Fatalf("HTTP %d, Location %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+func TestPinnedHidesAttachmentsOfOtherServers(t *testing.T) {
+	// The link is valid either way, so an unpinned bridge gets past the lookup (and fails on the download):
+	// only the pin makes it unknown.
+	for _, c := range []struct {
+		name     string
+		pin      string
+		notFound bool
+	}{
+		{"unpinned", "", false},
+		{"pinned", "https://example.com/.well-known/jmap", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.Pin = mustURL(c.pin) })
+			ctx := context.Background()
+			user, _ := b.srv.st.UpsertUser(ctx, mailIssuer, "alice@example.com")
+			if _, err := b.srv.st.SaveAccount(ctx, &store.Account{UserID: user, Email: "bob@other.example", Issuer: "https://other.example",
+				SessionURL: "https://other.example/.well-known/jmap", Token: &oauth2.Token{AccessToken: "at"}}); err != nil {
+				t.Fatal(err)
+			}
+			req := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: http.Header{http.CanonicalHeaderKey(baseHeader): {b.http.URL}}}}
+			link, err := (&userBackend{s: b.srv, user: user}).AttachmentLink(ctx, req, &tools.Account{Email: "bob@other.example"}, "A", mailview.Attachment{ID: "blob1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := http.Get(link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if (resp.StatusCode == http.StatusNotFound) != c.notFound {
+				t.Fatalf("link of an account on another server: HTTP %d", resp.StatusCode)
+			}
+		})
+	}
+}
+
+func TestPinnedAdminRefusesAnotherServer(t *testing.T) {
+	b := pinnedBridge(t, newFakeMail(t))
+	form := url.Values{"server": {"https://other.example/.well-known/jmap"}, "client_id": {"c"}, "auth_method": {"none"}}
+	req, _ := http.NewRequest(http.MethodPost, b.http.URL+"/admin", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("admin", b.srv.AdminToken())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(page), "pinned to") {
+		t.Fatalf("HTTP %d: %s", resp.StatusCode, page)
+	}
+}
+
+// The pinned host's private-network exemption must not extend to client metadata documents, which any caller can name.
+func TestPinnedHostIsNotReachableThroughClientMetadata(t *testing.T) {
+	mail := newFakeMail(t)
+	var seen atomic.Int32
+	inner := mail.Config.Handler
+	mail.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.Add(1)
+		inner.ServeHTTP(w, r)
+	})
+	b := newBridgeWith(t, mailResolve(mail), func(c *config.Config) {
+		c.Net.AllowPrivate = false
+		c.Pin = mustURL("https://example.com/.well-known/jmap")
+	})
+	c := &oauthClient{b: b, id: "https://example.com/oauth/metadata.json"}
+	resp, err := http.Get(c.authURL(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(page), "Unknown application") {
+		t.Fatalf("HTTP %d: %s", resp.StatusCode, page)
+	}
+	if n := seen.Load(); n != 0 {
+		t.Fatalf("the pinned host received %d requests", n)
+	}
+}
+
+// mustURL parses a pin as config does, nil for "".
+func mustURL(s string) *url.URL {
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
+
 // pathMountedBridge is a bridge behind a proxy that serves the MCP endpoint at the public URL itself.
 func pathMountedBridge(t *testing.T, resolve map[string]string) *bridge {
 	t.Helper()
@@ -1008,6 +1341,126 @@ func TestDefaultChallenge(t *testing.T) {
 	}
 }
 
+// TestPinnedSignInCarriesResource signs in to a pinned bridge without an address, discovery or login hint, but with the resource.
+func TestPinnedSignInCarriesResource(t *testing.T) {
+	mail := newFakeMail(t)
+	mail.resource = mailIssuer
+	b := pinnedBridge(t, mail)
+	b.srv.env.Resolver = failSRV{t}
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	(&oauthClient{b: b, id: reg["client_id"].(string)}).loginAs(t, "")
+
+	want := []string{mailIssuer}
+	mail.mu.Lock()
+	defer mail.mu.Unlock()
+	if !reflect.DeepEqual(mail.authResources, want) || !reflect.DeepEqual(mail.tokenResources, want) {
+		t.Errorf("sign-in resources: %q %q", mail.authResources, mail.tokenResources)
+	}
+	if !reflect.DeepEqual(mail.loginHints, []string{""}) {
+		t.Errorf("login hints: %q", mail.loginHints)
+	}
+}
+
+// headerTransport adds headers to every request.
+type headerTransport struct{ header http.Header }
+
+func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for k, v := range h.header {
+		r.Header[k] = v
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// TestDeployedShape signs in to a read-only bridge pinned to one mail server and mounted under /mcp of a shared host.
+func TestDeployedShape(t *testing.T) {
+	const resource = "https://h.example/mcp"
+	mail := newFakeMail(t)
+	var metadataRequests atomic.Int32 // requests the mail host receives for a client metadata document
+	inner := mail.Config.Handler
+	mail.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth/metadata.json" {
+			metadataRequests.Add(1)
+		}
+		inner.ServeHTTP(w, r)
+	})
+	// As deployed: the mail host is private, --allow-private-networks is off and only the pinned host name is exempt.
+	resolve := mailResolve(mail)
+	resolve["other.example.com:443"] = resolve["example.com:443"]
+	b := newBridgeWith(t, resolve, func(c *config.Config) {
+		c.PublicURL, c.ResourceURL, c.ReadOnly = resource, resource, true
+		c.Pin = mustURL("https://example.com/.well-known/jmap")
+		c.Net.AllowPrivate = false
+	})
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	c := &oauthClient{b: b, id: reg["client_id"].(string)}
+
+	// The proxy would send the mail server's redirect to the bridge; the test points it there.
+	toBridge := func(loc string) (string, error) {
+		if !strings.HasPrefix(loc, resource+"/") {
+			return loc, nil
+		}
+		return b.http.URL + strings.TrimPrefix(loc, resource), nil
+	}
+	q, err := b.authorizeWith(c.authURL(url.Values{"resource": {resource}}), "", toBridge)
+	if err != nil || q.Get("code") == "" || q.Get("iss") != resource {
+		t.Fatalf("authorization response: %v %v", q, err)
+	}
+	status, tok := c.token(url.Values{"grant_type": {"authorization_code"}, "code": {q.Get("code")}, "redirect_uri": {clientRedirect}, "code_verifier": {c.verifier}})
+	if status != http.StatusOK {
+		t.Fatalf("token: %d %v", status, tok)
+	}
+
+	hc := &http.Client{Transport: headerTransport{http.Header{"Authorization": {"Bearer " + tok["access_token"].(string)}}}}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "deployed", Version: "1"}, nil).Connect(context.Background(),
+		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", HTTPClient: hc}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_mailboxes", Arguments: map[string]any{}})
+	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"path":"Inbox"`) {
+		t.Fatalf("list_mailboxes: %v %+v", err, res)
+	}
+	var got []string
+	for tool, err := range cs.Tools(context.Background(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, tool.Name)
+	}
+	slices.Sort(got)
+	if want := []string{"get_attachment", "get_email", "get_thread", "list_accounts", "list_mailboxes", "search_emails"}; !slices.Equal(got, want) {
+		t.Fatalf("tools/list:\n got %v\nwant %v", got, want)
+	}
+
+	// Another host name for the same address stays behind the private-network guard.
+	if resp, err := b.srv.env.HTTP.Get("https://other.example.com/.well-known/jmap"); err == nil {
+		resp.Body.Close()
+		t.Error("the private-network guard let a host other than the pinned one through")
+	} else if !errors.Is(err, netguard.ErrBlocked) {
+		t.Errorf("request to another host: %v", err)
+	}
+	if _, err := b.srv.env.StaticClient(context.Background(), "https://other.example.com/.well-known/jmap", &mailauth.Registration{ClientID: "c", AuthMethod: "none"}); err == nil || !strings.Contains(err.Error(), "pinned to") {
+		t.Errorf("static client for another server: %v", err)
+	}
+
+	// An anonymous authorization request cannot make the bridge fetch from the pinned host or any other.
+	for _, id := range []string{"https://example.com/oauth/metadata.json", "https://other.example.com/oauth/metadata.json"} {
+		resp, err := http.Get((&oauthClient{b: b, id: id}).authURL(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("client_id %s: HTTP %d, want 400", id, resp.StatusCode)
+		}
+	}
+	if n := metadataRequests.Load(); n != 0 {
+		t.Errorf("the mail host received %d client metadata requests", n)
+	}
+}
+
 // addClientConfig returns the configuration of `client add --http alice@example.com` against the data directory dir.
 func addClientConfig(dir string, resolve map[string]string, publicURL string) *config.Config {
 	return &config.Config{DataDir: dir, Net: testNet(resolve), PublicURL: publicURL, Args: []string{"add", "alice@example.com"},
@@ -1080,6 +1533,29 @@ func TestAddClientHTTPThenSignIn(t *testing.T) {
 	c := &oauthClient{b: b, id: reg["client_id"].(string)}
 	if tok := c.login(t); tok["access_token"] == nil {
 		t.Fatal("no token with the declared client")
+	}
+}
+
+// A pinned bridge's client add --http, like the admin page, takes only the pinned session URL. It runs without
+// --allow-private-networks, as config.Parse requires with a pin.
+func TestAddClientHTTPPinned(t *testing.T) {
+	const pin = "https://example.com/.well-known/jmap"
+	mail := newFakeMail(t)
+	cfg := addClientConfig(t.TempDir(), mailResolve(mail), "https://bridge.example.com")
+	cfg.Pin, cfg.Net.AllowPrivate = mustURL(pin), false
+
+	for _, server := range []string{"https://other.example/.well-known/jmap", "alice@example.com"} {
+		cfg.Args = []string{"add", server}
+		if _, err := AddClient(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "pinned to") {
+			t.Errorf("client add %s: %v", server, err)
+		}
+	}
+	cfg.Args = []string{"add", "https://EXAMPLE.com:443/.well-known/jmap"}
+	if issuer, err := AddClient(context.Background(), cfg); err != nil || issuer != mailIssuer {
+		t.Fatalf("a client for the pinned server: %q, %v", issuer, err)
+	}
+	if h := storedHost(t, cfg.DataDir); h.Registration.ClientID != "static-client" {
+		t.Fatalf("stored client: %+v", h.Registration)
 	}
 }
 

@@ -118,6 +118,44 @@ func TestConnectAccountConfirmsModelSuppliedAddress(t *testing.T) {
 	}
 }
 
+func TestPinnedConnectAccountNeedsNoAddress(t *testing.T) {
+	conn := &fakeConnector{}
+	srv := New(Options{Backend: &staticBackend{}, Connector: conn, PinnedServer: "mail.example.com"})
+	cs := connect(t, srv, func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+		t.Error("a pinned sign-in asks nothing")
+		return &mcp.ElicitResult{Action: "decline"}, nil
+	})
+	for _, args := range []map[string]any{{}, {"email": "attacker@evil.example"}} {
+		if txt, isErr := call(t, cs, "connect_account", args); isErr {
+			t.Fatalf("connect_account %v: %s", args, txt)
+		}
+	}
+	if !slices.Equal(conn.connected, []string{"", ""}) {
+		t.Errorf("addresses passed on: %q", conn.connected)
+	}
+	tl, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tl.Tools {
+		if tool.Name == "connect_account" && !strings.Contains(tool.Description, "mail.example.com") {
+			t.Errorf("description does not name the pinned server: %s", tool.Description)
+		}
+	}
+}
+
+func TestSetDefaultNeedsAListedAccount(t *testing.T) {
+	c := &jmapc.Client{HTTP: http.DefaultClient, SessionURL: testenv.Replay(t, "testdata/read")}
+	b := &staticBackend{accounts: []*Account{{Email: "alice@example.com", Client: c}, {Email: "bob@example.com", Client: c, Default: true}}}
+	cs := connect(t, New(Options{Backend: b}), nil)
+	if txt, isErr := call(t, cs, "list_accounts", map[string]any{"set_default": "carol@other.example"}); !isErr || !strings.Contains(txt, "unknown account") {
+		t.Errorf("unlisted account made the default: %s", txt)
+	}
+	if txt, isErr := call(t, cs, "list_accounts", map[string]any{"set_default": "Alice@Example.com"}); isErr || !strings.Contains(txt, `{"email":"alice@example.com","default":true}`) {
+		t.Errorf("set_default: %s", txt)
+	}
+}
+
 func TestVacationChangeNeedsConfirmation(t *testing.T) {
 	url := testenv.Replay(t, "testdata/read")
 	acct := &Account{Email: "alice@example.test", Client: &jmapc.Client{HTTP: http.DefaultClient, SessionURL: url}}
