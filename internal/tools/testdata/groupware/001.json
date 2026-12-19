@@ -1,0 +1,260 @@
+{
+  "method": "GET",
+  "path": "/jmap/session",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "response": {
+    "accounts": {
+      "c": {
+        "accountCapabilities": {
+          "urn:ietf:params:jmap:blob": {
+            "maxDataSources": 16,
+            "maxSizeBlobSet": 7499488,
+            "supportedDigestAlgorithms": [
+              "sha",
+              "sha-256",
+              "sha-512"
+            ],
+            "supportedTypeNames": [
+              "Email",
+              "Thread",
+              "SieveScript",
+              "CalendarEvent",
+              "ContactCard"
+            ]
+          },
+          "urn:ietf:params:jmap:calendars": {
+            "maxCalendarsPerEvent": 10,
+            "maxDateTime": "9999-12-31T23:59:59Z",
+            "maxExpandedQueryDuration": "P52W1D",
+            "maxParticipantsPerEvent": 20,
+            "mayCreateCalendar": true,
+            "minDateTime": "0001-01-01T00:00:00Z"
+          },
+          "urn:ietf:params:jmap:calendars:parse": {},
+          "urn:ietf:params:jmap:contacts": {
+            "maxAddressBooksPerCard": 10,
+            "mayCreateAddressBook": true
+          },
+          "urn:ietf:params:jmap:contacts:parse": {},
+          "urn:ietf:params:jmap:emailpush": {},
+          "urn:ietf:params:jmap:mail": {
+            "emailQuerySortOptions": [
+              "receivedAt",
+              "size",
+              "from",
+              "to",
+              "subject",
+              "sentAt",
+              "hasKeyword",
+              "allInThreadHaveKeyword",
+              "someInThreadHaveKeyword"
+            ],
+            "maxMailboxDepth": 10,
+            "maxMailboxesPerEmail": 100,
+            "maxSizeAttachmentsPerEmail": 50000000,
+            "maxSizeMailboxName": 255,
+            "mayCreateTopLevelMailbox": true
+          },
+          "urn:ietf:params:jmap:mail:share": {},
+          "urn:ietf:params:jmap:metadata": {
+            "dataTypes": {
+              "AddressBook": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "Calendar": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "CalendarEvent": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "ContactCard": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "Email": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "Mailbox": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              },
+              "SieveScript": {
+                "maxDepth": 8,
+                "namespaces": [],
+                "supportsPrivate": true,
+                "supportsVendorNamespaces": true
+              }
+            }
+          },
+          "urn:ietf:params:jmap:principals": {
+            "currentUserPrincipalId": "c"
+          },
+          "urn:ietf:params:jmap:principals:availability": {
+            "maxAvailabilityDuration": "P52W1D"
+          },
+          "urn:ietf:params:jmap:principals:owner": {
+            "accountIdForPrincipal": "c",
+            "principalId": "c"
+          },
+          "urn:ietf:params:jmap:quota": {},
+          "urn:ietf:params:jmap:sieve": {
+            "externalLists": null,
+            "maxNumberRedirects": 1,
+            "maxNumberScripts": 100,
+            "maxSizeScript": 102400,
+            "maxSizeScriptName": 512,
+            "notificationMethods": [
+              "mailto"
+            ],
+            "sieveExtensions": [
+              "body",
+              "comparator-elbonia",
+              "comparator-i;ascii-casemap",
+              "comparator-i;ascii-numeric",
+              "comparator-i;octet",
+              "convert",
+              "copy",
+              "date",
+              "duplicate",
+              "editheader",
+              "enclose",
+              "encoded-character",
+              "enotify",
+              "envelope",
+              "envelope-deliverby",
+              "envelope-dsn",
+              "environment",
+              "ereject",
+              "extlists",
+              "extracttext",
+              "fcc",
+              "fileinto",
+              "foreverypart",
+              "ihave",
+              "imap4flags",
+              "include",
+              "index",
+              "mailbox",
+              "mailboxid",
+              "mboxmetadata",
+              "mime",
+              "redirect-deliverby",
+              "redirect-dsn",
+              "regex",
+              "reject",
+              "relational",
+              "replace",
+              "servermetadata",
+              "spamtest",
+              "spamtestplus",
+              "special-use",
+              "subaddress",
+              "vacation",
+              "vacation-seconds",
+              "variables",
+              "virustest"
+            ]
+          },
+          "urn:ietf:params:jmap:submission": {
+            "maxDelayedSend": 2592000,
+            "submissionExtensions": {
+              "DELIVERYBY": [],
+              "DSN": [],
+              "FUTURERELEASE": [],
+              "MT-PRIORITY": [
+                "MIXER"
+              ],
+              "REQUIRETLS": [],
+              "SIZE": []
+            }
+          },
+          "urn:ietf:params:jmap:vacationresponse": {},
+          "urn:ietf:params:jmap:websocket": {}
+        },
+        "isPersonal": true,
+        "isReadOnly": false,
+        "name": "alice@example.test"
+      }
+    },
+    "apiUrl": "https://example.test/jmap/",
+    "capabilities": {
+      "urn:ietf:params:jmap:blob": {},
+      "urn:ietf:params:jmap:calendars": {},
+      "urn:ietf:params:jmap:calendars:parse": {},
+      "urn:ietf:params:jmap:contacts": {},
+      "urn:ietf:params:jmap:contacts:parse": {},
+      "urn:ietf:params:jmap:core": {
+        "collationAlgorithms": [
+          "i;ascii-numeric",
+          "i;ascii-casemap",
+          "i;unicode-casemap"
+        ],
+        "maxCallsInRequest": 16,
+        "maxConcurrentRequests": 4,
+        "maxConcurrentUpload": 4,
+        "maxObjectsInGet": 500,
+        "maxObjectsInSet": 500,
+        "maxSizeRequest": 10000000,
+        "maxSizeUpload": 50000000
+      },
+      "urn:ietf:params:jmap:emailpush": {},
+      "urn:ietf:params:jmap:mail": {},
+      "urn:ietf:params:jmap:metadata": {},
+      "urn:ietf:params:jmap:principals": {},
+      "urn:ietf:params:jmap:principals:availability": {},
+      "urn:ietf:params:jmap:quota": {},
+      "urn:ietf:params:jmap:sieve": {
+        "implementation": "Stalwart v1.0.0"
+      },
+      "urn:ietf:params:jmap:submission": {},
+      "urn:ietf:params:jmap:vacationresponse": {},
+      "urn:ietf:params:jmap:webpush-vapid": {
+        "applicationServerKey": "BFvrSH1veW_atcqWCheZt0cuU6uRzQCMP85V6W9tmFdSmYkg4w0APys7lppY-bYblCTvSISGQNKWg-H14FdqGmM"
+      },
+      "urn:ietf:params:jmap:websocket": {
+        "supportsPush": true,
+        "url": "wss://example.test/jmap/ws"
+      }
+    },
+    "downloadUrl": "https://example.test/jmap/download/{accountId}/{blobId}/{name}?accept={type}",
+    "eventSourceUrl": "https://example.test/jmap/eventsource/?types={types}\u0026closeafter={closeafter}\u0026ping={ping}",
+    "primaryAccounts": {
+      "urn:ietf:params:jmap:blob": "c",
+      "urn:ietf:params:jmap:calendars": "c",
+      "urn:ietf:params:jmap:calendars:parse": "c",
+      "urn:ietf:params:jmap:contacts": "c",
+      "urn:ietf:params:jmap:contacts:parse": "c",
+      "urn:ietf:params:jmap:emailpush": "c",
+      "urn:ietf:params:jmap:mail": "c",
+      "urn:ietf:params:jmap:mail:share": "c",
+      "urn:ietf:params:jmap:metadata": "c",
+      "urn:ietf:params:jmap:principals": "c",
+      "urn:ietf:params:jmap:principals:availability": "c",
+      "urn:ietf:params:jmap:quota": "c",
+      "urn:ietf:params:jmap:sieve": "c",
+      "urn:ietf:params:jmap:submission": "c",
+      "urn:ietf:params:jmap:vacationresponse": "c",
+      "urn:ietf:params:jmap:websocket": "c"
+    },
+    "state": "state-1",
+    "uploadUrl": "https://example.test/jmap/upload/{accountId}/",
+    "username": "alice@example.test"
+  }
+}

@@ -6,8 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Added
 
+- Read and manage events and contacts on servers advertising JMAP Calendars or Contacts.
+  Select calendars and address books by name or ID and edit a recurring series or one
+  occurrence. Read-only mode excludes both write tools.
+- Keep older mail-only OAuth registrations working. For static clients, declare optional
+  calendar and contact scopes on `/admin` or with `--client-calendars` and `--client-contacts`.
+- Attach files from a dedicated local directory (`--attachment-dir`, stdio only) or reuse
+  an existing attachment from the same account. `get_attachment` supports explicit
+  `base64` and `location` formats.
+- With `--enable-send`, `send_permissions` can remember and revoke user approval for a
+  specific sender address on one account. HTTP grants are also specific to the OAuth client.
 - Optional stateless Streamable HTTP transport for `serve`, enabled with `--stateless` or
   `JMAP_MCP_STATELESS=true`.
 - The RFC 8707 resource indicator: when the JMAP host's RFC 9728 metadata names a resource on its
@@ -18,9 +30,9 @@ All notable changes to this project are documented here. The format follows
 - Static bearer token for the local mode, such as a Stalwart API key: `JMAP_MCP_TOKEN` or
   `--token-file`, with `--session-url` (a session URL or an email address to discover it from). The
   session is opened at start and the account is named after its username.
-- `--read-only` (`JMAP_MCP_READ_ONLY`) registers only the tools that read email, in both modes:
-  no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules, whatever
-  `--enable-send` says. The server instructions, the consent page and the status resource say so.
+- `--read-only` (`JMAP_MCP_READ_ONLY`) limits both modes to reading mail, calendars and
+  contacts. It overrides `--enable-send`. The server instructions, the consent page and
+  the status resource reflect this setting.
 - `--name` (`JMAP_MCP_NAME`) sets the display name MCP clients show for this server: the title in
   the MCP server info and, in `serve`, the `resource_name` of the protected resource metadata. Without
   it the names are unchanged.
@@ -43,6 +55,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A draft with attachments and no text body no longer references a missing body part.
+- Sending an existing draft checks that its From address matches the selected identity.
 - ChatGPT could not connect to `serve`: its Client ID Metadata Document prefers `private_key_jwt`
   but also lists `none` in `token_endpoint_auth_methods_supported` (MCP SEP-3149), and the bridge
   rejected it as an unknown application. Such documents are now served as public clients with PKCE,
@@ -174,7 +188,9 @@ First release.
 - Integration tests against Stalwart in Docker, and unit tests replaying the
   recorded JMAP exchanges.
 
-[Unreleased]: https://github.com/kOlapsis/jmap-mcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kOlapsis/jmap-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kOlapsis/jmap-mcp/compare/v0.3.2...v0.4.0
+[0.3.2]: https://github.com/kOlapsis/jmap-mcp/compare/v0.3.1...v0.3.2
 [0.3.0]: https://github.com/kOlapsis/jmap-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kOlapsis/jmap-mcp/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/kOlapsis/jmap-mcp/compare/v0.1.0...v0.1.1

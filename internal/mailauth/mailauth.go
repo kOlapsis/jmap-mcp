@@ -25,8 +25,12 @@ import (
 	"github.com/kOlapsis/jmap-mcp/internal/netguard"
 )
 
-// MailScope is the JMAP mail scope advertised by Stalwart and other JMAP servers.
-const MailScope = "urn:ietf:params:oauth:scope:mail"
+// JMAP OAuth scopes advertised by Stalwart and other JMAP servers.
+const (
+	MailScope      = "urn:ietf:params:oauth:scope:mail"
+	CalendarsScope = "urn:ietf:params:oauth:scope:calendars"
+	ContactsScope  = "urn:ietf:params:oauth:scope:contacts"
+)
 
 // Meta is RFC 8414 metadata plus the device endpoint (RFC 8628).
 type Meta struct {
@@ -51,6 +55,18 @@ type Registration struct {
 	RedirectURIs []string `json:"redirect_uris"`
 	Static       bool     `json:"static,omitempty"`
 	GrantTypes   []string `json:"grant_types,omitempty"`
+	Scopes       []string `json:"scopes,omitempty"`
+}
+
+// SetStaticScopes records the optional permissions declared for a static client.
+func (r *Registration) SetStaticScopes(calendars, contacts bool) {
+	r.Scopes = nil
+	if calendars {
+		r.Scopes = append(r.Scopes, CalendarsScope)
+	}
+	if contacts {
+		r.Scopes = append(r.Scopes, ContactsScope)
+	}
 }
 
 // NewRegistration describes an operator's static client; no method means none, or client_secret_basic with a secret.
@@ -349,27 +365,28 @@ var ErrNoRegistration = errors.New("does not support dynamic client registration
 
 // Register registers a client dynamically (RFC 7591). A confidential registration
 // falls back to a public PKCE client when the server only allows anonymous public clients.
-func (e *Env) Register(ctx context.Context, m *Meta, name string, redirectURIs []string, confidential bool) (*Registration, error) {
+func (e *Env) Register(ctx context.Context, m *Meta, name string, redirectURIs []string, confidential bool, resourceScopes ...string) (*Registration, error) {
 	if m.RegistrationEndpoint == "" {
 		return nil, fmt.Errorf("the authorization server %s %w", m.Issuer, ErrNoRegistration)
 	}
+	scopes := Scopes(m, resourceScopes)
 	base := []string{"authorization_code", "refresh_token"}
 	methods := []string{"none"}
 	if confidential {
 		methods = []string{"client_secret_basic", "client_secret_post", "none"}
 	}
 	if m.DeviceAuthorizationEndpoint == "" || confidential {
-		return e.register(ctx, m, name, redirectURIs, methods, base)
+		return e.register(ctx, m, name, redirectURIs, scopes, methods, base)
 	}
-	reg, err := e.register(ctx, m, name, redirectURIs, methods, append(slices.Clone(base), DeviceGrant))
+	reg, err := e.register(ctx, m, name, redirectURIs, scopes, methods, append(slices.Clone(base), DeviceGrant))
 	var regErr *oauthex.ClientRegistrationError
 	if errors.As(err, &regErr) && regErr.ErrorCode == "invalid_client_metadata" {
-		return e.register(ctx, m, name, redirectURIs, methods, base)
+		return e.register(ctx, m, name, redirectURIs, scopes, methods, base)
 	}
 	return reg, err
 }
 
-func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, methods, grants []string) (*Registration, error) {
+func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, scopes, methods, grants []string) (*Registration, error) {
 	var errs []error
 	for _, method := range methods {
 		if len(m.TokenEndpointAuthMethodsSupported) > 0 && !slices.Contains(m.TokenEndpointAuthMethodsSupported, method) {
@@ -382,7 +399,7 @@ func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, 
 			ResponseTypes:           []string{"code"},
 			ClientName:              name,
 			ClientURI:               "https://github.com/kOlapsis/jmap-mcp",
-			Scope:                   strings.Join(Scopes(m, nil), " "),
+			Scope:                   strings.Join(scopes, " "),
 		}, e.HTTP)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", method, err))
@@ -396,7 +413,10 @@ func (e *Env) register(ctx context.Context, m *Meta, name string, redirectURIs, 
 		if len(resp.GrantTypes) > 0 {
 			granted = resp.GrantTypes
 		}
-		return &Registration{ClientID: resp.ClientID, ClientSecret: resp.ClientSecret, AuthMethod: method, RedirectURIs: redirectURIs, GrantTypes: granted}, nil
+		if resp.Scope != "" {
+			scopes = strings.Fields(resp.Scope)
+		}
+		return &Registration{ClientID: resp.ClientID, ClientSecret: resp.ClientSecret, AuthMethod: method, RedirectURIs: redirectURIs, GrantTypes: granted, Scopes: scopes}, nil
 	}
 	return nil, fmt.Errorf("dynamic client registration refused: %w", errors.Join(errs...))
 }
@@ -431,11 +451,12 @@ func (e *Env) StaticClient(ctx context.Context, server string, r *Registration) 
 	return e.DiscoverAuthServer(ctx, server)
 }
 
-// Scopes returns the scopes to request: openid, profile, email, the JMAP mail scope and offline_access when advertised.
+// Scopes requests only advertised scopes. The JMAP resource can also advertise its own scopes.
 func Scopes(m *Meta, resourceScopes []string) []string {
 	var s []string
-	for _, want := range []string{"openid", "profile", "email", MailScope, "offline_access"} {
-		if slices.Contains(m.ScopesSupported, want) || (want == MailScope && slices.Contains(resourceScopes, want)) {
+	for _, want := range []string{"openid", "profile", "email", MailScope, CalendarsScope, ContactsScope, "offline_access"} {
+		resourceScope := want == MailScope || want == CalendarsScope || want == ContactsScope
+		if slices.Contains(m.ScopesSupported, want) || (resourceScope && slices.Contains(resourceScopes, want)) {
 			s = append(s, want)
 		}
 	}
@@ -450,15 +471,12 @@ func ResourceOptions(resource string) []oauth2.AuthCodeOption {
 	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("resource", resource)}
 }
 
-// AuthConfig is Config for a sign-in, requesting the scopes the JMAP host advertises as well.
+// AuthConfig also considers scopes advertised by the JMAP host. Older registrations
+// have no scope list and must keep working even if the server now offers more.
 func AuthConfig(m *Meta, r *Registration, redirectURL string, resourceScopes []string) *oauth2.Config {
-	cfg := Config(m, r, redirectURL)
-	cfg.Scopes = Scopes(m, resourceScopes)
-	return cfg
-}
-
-// Config builds the oauth2 configuration for a registration.
-func Config(m *Meta, r *Registration, redirectURL string) *oauth2.Config {
+	scopes := slices.DeleteFunc(Scopes(m, resourceScopes), func(s string) bool {
+		return (s == CalendarsScope || s == ContactsScope) && !slices.Contains(r.Scopes, s)
+	})
 	style := oauth2.AuthStyleInParams
 	if r.AuthMethod == "client_secret_basic" {
 		style = oauth2.AuthStyleInHeader
@@ -467,7 +485,7 @@ func Config(m *Meta, r *Registration, redirectURL string) *oauth2.Config {
 		ClientID:     r.ClientID,
 		ClientSecret: r.ClientSecret,
 		RedirectURL:  redirectURL,
-		Scopes:       Scopes(m, nil),
+		Scopes:       scopes,
 		Endpoint: oauth2.Endpoint{
 			AuthURL:       m.AuthorizationEndpoint,
 			TokenURL:      m.TokenEndpoint,
@@ -475,6 +493,11 @@ func Config(m *Meta, r *Registration, redirectURL string) *oauth2.Config {
 			AuthStyle:     style,
 		},
 	}
+}
+
+// Config builds the oauth2 configuration for a registration.
+func Config(m *Meta, r *Registration, redirectURL string) *oauth2.Config {
+	return AuthConfig(m, r, redirectURL, nil)
 }
 
 // CheckIssuer validates the RFC 9207 iss parameter of an authorization response.

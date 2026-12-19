@@ -1,0 +1,51 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "ifInState": "state-7",
+          "sendSchedulingMessages": false,
+          "update": {
+            "c": {
+              "recurrenceRule": {
+                "count": 5,
+                "frequency": "weekly"
+              },
+              "title": "Team sync"
+            }
+          }
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "newState": "state-8",
+          "oldState": "state-7",
+          "updated": {
+            "c": {
+              "sequence": 3
+            }
+          }
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

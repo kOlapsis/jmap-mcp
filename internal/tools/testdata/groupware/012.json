@@ -1,0 +1,106 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/query",
+        {
+          "accountId": "c",
+          "filter": {
+            "text": "dentist"
+          },
+          "sort": [
+            {
+              "property": "start"
+            }
+          ],
+          "position": 0,
+          "limit": 20,
+          "calculateTotal": true
+        },
+        "0"
+      ],
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "#ids": {
+            "resultOf": "0",
+            "name": "CalendarEvent/query",
+            "path": "/ids"
+          },
+          "properties": [
+            "id",
+            "calendarIds",
+            "title",
+            "start",
+            "timeZone",
+            "duration",
+            "showWithoutTime",
+            "locations",
+            "status",
+            "recurrenceId",
+            "baseEventId",
+            "recurrenceRule",
+            "recurrenceRules"
+          ]
+        },
+        "1"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/query",
+        {
+          "accountId": "c",
+          "canCalculateChanges": true,
+          "ids": [
+            "b"
+          ],
+          "position": 0,
+          "queryState": "state-5",
+          "total": 1
+        },
+        "0"
+      ],
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "baseEventId": null,
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT45M",
+              "id": "b",
+              "locations": {
+                "l1": {
+                  "@type": "Location",
+                  "name": "12 rue de Rivoli"
+                }
+              },
+              "start": "2027-01-05T10:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Dentist"
+            }
+          ],
+          "notFound": [],
+          "state": "state-5"
+        },
+        "1"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

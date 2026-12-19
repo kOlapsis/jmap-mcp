@@ -1,0 +1,43 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "destroy": [
+            "b"
+          ],
+          "ifInState": "state-8",
+          "sendSchedulingMessages": false
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "destroyed": [
+            "b"
+          ],
+          "newState": "state-9",
+          "oldState": "state-8"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

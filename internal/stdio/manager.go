@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,7 +86,7 @@ func (m *manager) Accounts(ctx context.Context) ([]*tools.Account, error) {
 			m.log.Warn("account unavailable", "email", r.Email, "err", err)
 			continue
 		}
-		out = append(out, &tools.Account{Email: r.Email, Client: c, Default: r.Default})
+		out = append(out, &tools.Account{ID: r.ID, Email: r.Email, Client: c, Default: r.Default})
 	}
 	return out, nil
 }
@@ -127,7 +128,7 @@ func (m *manager) Connect(ctx context.Context, email string, device bool) (strin
 	if err != nil {
 		return "", err
 	}
-	h, err := m.host(ctx, srv.Meta)
+	h, err := m.host(ctx, srv)
 	if errors.Is(err, mailauth.ErrNoRegistration) {
 		return "", fmt.Errorf("%w. The operator must declare a public OAuth client there (PKCE S256) accepting the redirect address http://127.0.0.1:<any port>/callback, then run: jmap-mcp client add %s%s --client-id <client ID>", err, server, pin)
 	}
@@ -140,14 +141,15 @@ func (m *manager) Connect(ctx context.Context, email string, device bool) (strin
 	return m.browserFlow(ctx, email, srv, h)
 }
 
-func (m *manager) host(ctx context.Context, meta *mailauth.Meta) (*store.Host, error) {
+func (m *manager) host(ctx context.Context, srv *mailauth.Server) (*store.Host, error) {
+	meta := srv.Meta
 	if h, err := m.st.Host(ctx, meta.Issuer, hostKind); err == nil {
 		h.Meta = meta
 		return h, nil
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	reg, err := m.env.Register(ctx, meta, "jmap-mcp (local)", []string{loopbackURI}, false)
+	reg, err := m.env.Register(ctx, meta, "jmap-mcp (local)", []string{loopbackURI}, false, srv.ResourceScopes...)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +163,7 @@ func AddClient(ctx context.Context, cfg *config.Config, log *slog.Logger) (strin
 		return "", errors.New("usage: jmap-mcp client add <email address or JMAP session URL> --client-id ID [--client-secret SECRET] [--auth-method none|client_secret_basic|client_secret_post]")
 	}
 	reg := mailauth.NewRegistration(cfg.ClientID, cfg.ClientSecret, cfg.ClientAuth, loopbackURI)
+	reg.SetStaticScopes(cfg.ClientCalendars, cfg.ClientContacts)
 	m, err := newManager(cfg, log)
 	if err != nil {
 		return "", err
@@ -285,6 +288,15 @@ func (m *manager) deviceFlow(ctx context.Context, email string, srv *mailauth.Se
 	}
 	cfg := mailauth.AuthConfig(h.Meta, h.Registration, "", srv.ResourceScopes)
 	da, err := cfg.DeviceAuth(m.env.Context(ctx), mailauth.ResourceOptions(srv.Resource)...)
+	// A pre-existing device client may only be registered for mail.
+	var scopeErr *oauth2.RetrieveError
+	if errors.As(err, &scopeErr) && scopeErr.ErrorCode == "invalid_scope" {
+		n := len(cfg.Scopes)
+		cfg.Scopes = slices.DeleteFunc(cfg.Scopes, func(v string) bool { return v == mailauth.CalendarsScope || v == mailauth.ContactsScope })
+		if len(cfg.Scopes) < n && slices.Contains(cfg.Scopes, mailauth.MailScope) {
+			da, err = cfg.DeviceAuth(m.env.Context(ctx), mailauth.ResourceOptions(srv.Resource)...)
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("device authorization: %w", err)
 	}

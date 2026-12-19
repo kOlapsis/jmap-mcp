@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -117,7 +119,7 @@ func (s *Server) registerReadTools() {
 	mcp.AddTool(s.Server, &mcp.Tool{
 		Name: "get_attachment",
 		Description: "Get an attachment of an email. Text and small images are returned inline; " +
-			"larger or binary files are returned as a short-lived download link or a local file path." + untrusted,
+			"larger or binary files return a download link or local temporary file. Use format=base64 for raw bytes up to 1 MiB." + untrusted,
 		Annotations: readOnly("Get attachment"),
 	}, handler(s.getAttachment))
 }
@@ -425,6 +427,7 @@ type getAttachmentInput struct {
 	Account      string `json:"account,omitempty" jsonschema:"email address of the connected account to use; defaults to the default account"`
 	EmailID      string `json:"email_id" jsonschema:"id of the email holding the attachment"`
 	AttachmentID string `json:"attachment_id" jsonschema:"attachment id as listed by get_email"`
+	Format       string `json:"format,omitempty" jsonschema:"auto (default), base64 (up to 1 MiB), or location to force a link or local file"`
 	MaxLength    int    `json:"max_length,omitempty" jsonschema:"for text attachments, maximum length in characters, default 10000"`
 }
 
@@ -439,33 +442,19 @@ func (s *Server) getAttachment(ctx context.Context, req *mcp.CallToolRequest, in
 	if err != nil || res != nil {
 		return res, err
 	}
-	r := &jmap.Request{}
-	gid := r.Invoke(&email.Get{Account: m.id, IDs: []jmap.ID{jmap.ID(in.EmailID)}, Properties: []string{"id", "attachments"},
-		BodyProperties: []string{"blobId", "name", "type", "size"}})
-	resp, err := m.c.Do(ctx, r)
+	if in.Format != "" && in.Format != "auto" && in.Format != "base64" && in.Format != "location" {
+		return nil, errors.New("format must be auto, base64 or location")
+	}
+	att, err := m.attachment(ctx, in.EmailID, in.AttachmentID)
 	if err != nil {
 		return nil, err
-	}
-	g, err := jmapc.Result[*email.GetResponse](resp, gid)
-	if err != nil {
-		return nil, err
-	}
-	if len(g.List) == 0 {
-		return nil, fmt.Errorf("email %s not found", in.EmailID)
-	}
-	var att *mailview.Attachment
-	for _, p := range g.List[0].Attachments {
-		if string(p.BlobID) == in.AttachmentID {
-			att = &mailview.Attachment{ID: string(p.BlobID), Name: p.Name, Type: p.Type, Size: p.Size}
-			break
-		}
-	}
-	if att == nil {
-		return nil, fmt.Errorf("attachment %s not found in email %s", in.AttachmentID, in.EmailID)
 	}
 	mt, _, _ := mime.ParseMediaType(att.Type)
 	inline := (isText(att.Type) && att.Size <= inlineTextMax) || (strings.HasPrefix(mt, "image/") && att.Size <= inlineImageMax)
-	if !inline {
+	if in.Format == "base64" && att.Size > inlineImageMax {
+		return nil, errors.New("attachment exceeds 1 MiB, use format=location")
+	}
+	if in.Format == "location" || (!inline && in.Format != "base64") {
 		link, err := s.opts.Backend.AttachmentLink(ctx, req, m.acct, m.id, *att)
 		if err != nil {
 			return nil, err
@@ -481,6 +470,12 @@ func (s *Server) getAttachment(ctx context.Context, req *mcp.CallToolRequest, in
 	if err != nil {
 		return nil, err
 	}
+	if len(data) > inlineImageMax {
+		return nil, errors.New("attachment exceeds 1 MiB, use format=location")
+	}
+	if in.Format == "base64" {
+		return text(map[string]any{"name": att.Name, "type": att.Type, "size": len(data), "base64": base64.StdEncoding.EncodeToString(data)}), nil
+	}
 	if strings.HasPrefix(mt, "image/") {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: data, MIMEType: mt}}}, nil
 	}
@@ -489,4 +484,36 @@ func (s *Server) getAttachment(ctx context.Context, req *mcp.CallToolRequest, in
 	}
 	content, truncated := mailview.Truncate(string(data), bodyLimit(in.MaxLength))
 	return text(map[string]any{"name": att.Name, "type": att.Type, "size": att.Size, "content": content, "truncated": truncated}), nil
+}
+
+// Resolve the part against its parent email before reading or reusing its blob.
+func (m *mailContext) attachment(ctx context.Context, emailID, attachmentID string) (*mailview.Attachment, error) {
+	if emailID == "" || attachmentID == "" {
+		return nil, errors.New("email_id and attachment_id are both required")
+	}
+	r := &jmap.Request{}
+	gid := r.Invoke(&email.Get{Account: m.id, IDs: []jmap.ID{jmap.ID(emailID)}, Properties: []string{"id", "attachments"},
+		BodyProperties: []string{"blobId", "name", "type", "size"}})
+	resp, err := m.c.Do(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	g, err := jmapc.Result[*email.GetResponse](resp, gid)
+	if err != nil {
+		return nil, err
+	}
+	if len(g.List) != 1 || g.List[0] == nil || string(g.List[0].ID) != emailID {
+		return nil, fmt.Errorf("email %s not found", emailID)
+	}
+	var att *mailview.Attachment
+	for _, p := range g.List[0].Attachments {
+		if p != nil && string(p.BlobID) == attachmentID {
+			att = &mailview.Attachment{ID: string(p.BlobID), Name: p.Name, Type: p.Type, Size: p.Size}
+			break
+		}
+	}
+	if att == nil {
+		return nil, fmt.Errorf("attachment %s not found in email %s", attachmentID, emailID)
+	}
+	return att, nil
 }

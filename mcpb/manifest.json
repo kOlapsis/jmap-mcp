@@ -3,8 +3,8 @@
   "name": "jmap-mcp",
   "display_name": "JMAP mail",
   "version": "0.0.0",
-  "description": "Read, organize, draft and send email on any JMAP server (Stalwart and others), with OAuth sign-in.",
-  "long_description": "jmap-mcp connects Claude to your mailbox on a JMAP server such as Stalwart. Nothing to configure: ask Claude to connect your account, give your email address, and sign in on your mail server's own page in the browser. Your password never goes through Claude or this extension. Sending email is off by default and every message must be confirmed by you.",
+  "description": "Manage JMAP mail, attachments, calendars and contacts on Stalwart and other JMAP servers.",
+  "long_description": "jmap-mcp connects Claude to your mailbox on a JMAP server such as Stalwart. Nothing to configure: ask Claude to connect your account, give your email address, and sign in on your mail server's own page in the browser. Your password never goes through Claude or this extension. Sending is off by default. You can approve each message or authorize a specific sender.",
   "author": {
     "name": "kOlapsis",
     "url": "https://github.com/kOlapsis"
@@ -17,7 +17,7 @@
   "documentation": "https://github.com/kOlapsis/jmap-mcp#readme",
   "support": "https://github.com/kOlapsis/jmap-mcp/issues",
   "license": "Apache-2.0",
-  "keywords": ["email", "jmap", "stalwart", "mail", "oauth"],
+  "keywords": ["email", "jmap", "stalwart", "mail", "oauth", "calendars", "contacts"],
   "server": {
     "type": "binary",
     "entry_point": "server/jmap-mcp",
@@ -25,6 +25,7 @@
       "command": "${__dirname}/server/jmap-mcp",
       "args": ["stdio"],
       "env": {
+        "JMAP_MCP_ATTACHMENT_DIR": "${user_config.attachment_dir}",
         "JMAP_MCP_ENABLE_SEND": "${user_config.enable_send}"
       },
       "platform_overrides": {
@@ -35,10 +36,17 @@
     }
   },
   "user_config": {
+    "attachment_dir": {
+      "type": "directory",
+      "title": "Attachment folder",
+      "description": "Optional. Choose a dedicated folder whose files Claude may upload to drafts and messages.",
+      "default": "",
+      "required": false
+    },
     "enable_send": {
       "type": "boolean",
       "title": "Allow sending email",
-      "description": "Let Claude send email. Every message is still shown to you for confirmation before it leaves.",
+      "description": "Let Claude send email with approval per message or sender.",
       "default": false,
       "required": false
     }
@@ -55,7 +63,7 @@
     { "name": "move_emails", "description": "Move emails to a mailbox" },
     { "name": "create_folder", "description": "Create a folder" },
     { "name": "delete_emails", "description": "Move emails to the trash, or delete them after confirmation" },
-    { "name": "create_draft", "description": "Create a draft or a reply" }
+    { "name": "create_draft", "description": "Create a draft or a reply with attachments" }
   ],
   "tools_generated": true,
   "compatibility": {

@@ -363,7 +363,7 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	callback := s.base(r) + "/callback"
-	h, err := s.mailHost(r.Context(), srv.Meta, callback)
+	h, err := s.mailHost(r.Context(), srv, callback)
 	if err != nil {
 		s.log.Warn("mail server registration failed", "issuer", srv.Meta.Issuer, "err", err)
 		msg := "The authorization server " + srv.Meta.Issuer + " refused to register this bridge as an OAuth client. The operator of the bridge can declare a client there for the redirect address below, then enter it on the /admin page of the bridge."
@@ -404,7 +404,8 @@ func domainOf(email string) string {
 }
 
 // mailHost returns this bridge's client registration at the mail authorization server, registering it if needed.
-func (s *Server) mailHost(ctx context.Context, meta *mailauth.Meta, callback string) (*store.Host, error) {
+func (s *Server) mailHost(ctx context.Context, srv *mailauth.Server, callback string) (*store.Host, error) {
+	meta := srv.Meta
 	h, err := s.st.Host(ctx, meta.Issuer, hostKind)
 	if err == nil && (h.Registration.Static || slices.Contains(h.Registration.RedirectURIs, callback)) {
 		if !h.Registration.Static && !reflect.DeepEqual(h.Meta, meta) {
@@ -418,7 +419,7 @@ func (s *Server) mailHost(ctx context.Context, meta *mailauth.Meta, callback str
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	reg, err := s.env.Register(ctx, meta, "jmap-mcp bridge", []string{callback}, true)
+	reg, err := s.env.Register(ctx, meta, "jmap-mcp bridge", []string{callback}, true, srv.ResourceScopes...)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,72 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "ids": [
+            "b"
+          ],
+          "properties": [
+            "id",
+            "calendarIds",
+            "title",
+            "start",
+            "timeZone",
+            "duration",
+            "showWithoutTime",
+            "locations",
+            "status",
+            "recurrenceId",
+            "baseEventId",
+            "recurrenceRule",
+            "recurrenceRules"
+          ]
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "baseEventId": null,
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT45M",
+              "id": "b",
+              "locations": {
+                "l1": {
+                  "@type": "Location",
+                  "name": "12 rue de Rivoli"
+                }
+              },
+              "start": "2027-01-05T10:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Dentist"
+            }
+          ],
+          "notFound": [],
+          "state": "state-8"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

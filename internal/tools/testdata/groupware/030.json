@@ -1,0 +1,103 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/query",
+        {
+          "accountId": "c",
+          "filter": {
+            "inAddressBook": "b",
+            "text": "acme"
+          },
+          "position": 0,
+          "limit": 20,
+          "calculateTotal": true
+        },
+        "0"
+      ],
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "#ids": {
+            "resultOf": "0",
+            "name": "ContactCard/query",
+            "path": "/ids"
+          },
+          "properties": [
+            "id",
+            "addressBookIds",
+            "name",
+            "emails",
+            "phones",
+            "organizations",
+            "kind"
+          ]
+        },
+        "1"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/query",
+        {
+          "accountId": "c",
+          "canCalculateChanges": true,
+          "ids": [
+            "b"
+          ],
+          "position": 0,
+          "queryState": "state-3",
+          "total": 1
+        },
+        "0"
+      ],
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "addressBookIds": {
+                "b": true
+              },
+              "emails": {
+                "v1": {
+                  "address": "bob@example.org"
+                }
+              },
+              "id": "b",
+              "name": {
+                "full": "Bob Martin"
+              },
+              "organizations": {
+                "v1": {
+                  "name": "ACME"
+                }
+              },
+              "phones": {
+                "v1": {
+                  "number": "+33 6 12 34 56 78"
+                }
+              }
+            }
+          ],
+          "notFound": [],
+          "state": "state-3"
+        },
+        "1"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

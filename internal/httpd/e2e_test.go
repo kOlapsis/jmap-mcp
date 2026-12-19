@@ -482,7 +482,7 @@ func TestClientIDMetadataDocument(t *testing.T) {
 
 func TestConsentPageWordingFollowsReadOnly(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
-		b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.ReadOnly = readOnly })
+		b := newBridgeWith(t, nil, func(cfg *config.Config) { cfg.ReadOnly, cfg.EnableSend = readOnly, true })
 		_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none","client_name":"probe"}`)
 		c := &oauthClient{b: b, id: reg["client_id"].(string)}
 		resp, err := http.Get(c.authURL(nil))
@@ -491,6 +491,9 @@ func TestConsentPageWordingFollowsReadOnly(t *testing.T) {
 		}
 		page, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if !strings.Contains(string(page), "calendars and contacts") || strings.Contains(string(page), "can send email") == readOnly {
+			t.Errorf("consent page: %s", page)
+		}
 		if organizes := strings.Contains(string(page), "organize"); organizes == readOnly || !strings.Contains(string(page), "read") {
 			t.Errorf("read-only %v: consent page %s", readOnly, page)
 		}
@@ -1474,6 +1477,7 @@ func TestAddClientHTTPMatchesAdminPage(t *testing.T) {
 	ctx := context.Background()
 
 	form := url.Values{"server": {"alice@example.com"}, "client_id": {"static-client"}, "client_secret": {"static-secret"}, "auth_method": {"client_secret_basic"}}
+	form.Set("contacts", "on")
 	req, _ := http.NewRequest(http.MethodPost, b.http.URL+"/admin", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth("admin", b.srv.AdminToken())
@@ -1492,11 +1496,16 @@ func TestAddClientHTTPMatchesAdminPage(t *testing.T) {
 
 	// A fresh data directory, so that only AddClient can have stored what is compared.
 	dir := t.TempDir()
-	issuer, err := AddClient(ctx, addClientConfig(dir, mailResolve(mail), b.http.URL+"/"))
+	cfg := addClientConfig(dir, mailResolve(mail), b.http.URL+"/")
+	cfg.ClientContacts = true
+	issuer, err := AddClient(ctx, cfg)
 	if err != nil || issuer != mailIssuer {
 		t.Fatalf("AddClient = %q, %v", issuer, err)
 	}
 	fromCLI := storedHost(t, dir)
+	if !reflect.DeepEqual(fromCLI.Registration.Scopes, []string{mailauth.ContactsScope}) {
+		t.Fatalf("static scopes: %v", fromCLI.Registration.Scopes)
+	}
 	if !reflect.DeepEqual(fromCLI, fromPage) {
 		t.Fatalf("stored host differs:\ncli  %+v\npage %+v", fromCLI.Registration, fromPage.Registration)
 	}

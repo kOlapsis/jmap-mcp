@@ -1,0 +1,177 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/query",
+        {
+          "accountId": "c",
+          "filter": {
+            "after": "2027-01-01T00:00:00",
+            "before": "2027-02-01T00:00:00",
+            "inCalendar": "b"
+          },
+          "sort": [
+            {
+              "property": "start"
+            }
+          ],
+          "position": 0,
+          "limit": 20,
+          "calculateTotal": true,
+          "expandRecurrences": true
+        },
+        "0"
+      ],
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "#ids": {
+            "resultOf": "0",
+            "name": "CalendarEvent/query",
+            "path": "/ids"
+          },
+          "properties": [
+            "id",
+            "calendarIds",
+            "title",
+            "start",
+            "timeZone",
+            "duration",
+            "showWithoutTime",
+            "locations",
+            "status",
+            "recurrenceId",
+            "baseEventId",
+            "recurrenceRule",
+            "recurrenceRules"
+          ]
+        },
+        "1"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/query",
+        {
+          "accountId": "c",
+          "canCalculateChanges": false,
+          "ids": [
+            "h17nneaaaaac",
+            "b",
+            "d",
+            "h19uzeaaaaac",
+            "h122feaaaaac",
+            "h11dreaaaaac"
+          ],
+          "position": 0,
+          "queryState": "state-5",
+          "total": 6
+        },
+        "0"
+      ],
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "baseEventId": null,
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT45M",
+              "id": "b",
+              "locations": {
+                "l1": {
+                  "@type": "Location",
+                  "name": "12 rue de Rivoli"
+                }
+              },
+              "start": "2027-01-05T10:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Dentist"
+            },
+            {
+              "baseEventId": null,
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "P1D",
+              "id": "d",
+              "showWithoutTime": true,
+              "start": "2027-01-06T00:00:00",
+              "title": "Holiday"
+            },
+            {
+              "baseEventId": "c",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT60M",
+              "id": "h11dreaaaaac",
+              "recurrenceId": "2027-01-25T14:00:00",
+              "recurrenceRule": null,
+              "start": "2027-01-25T14:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Weekly sync"
+            },
+            {
+              "baseEventId": "c",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT60M",
+              "id": "h122feaaaaac",
+              "recurrenceId": "2027-01-18T14:00:00",
+              "recurrenceRule": null,
+              "start": "2027-01-18T14:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Weekly sync"
+            },
+            {
+              "baseEventId": "c",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT60M",
+              "id": "h17nneaaaaac",
+              "recurrenceId": "2027-01-04T14:00:00",
+              "recurrenceRule": null,
+              "start": "2027-01-04T14:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Weekly sync"
+            },
+            {
+              "baseEventId": "c",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT60M",
+              "id": "h19uzeaaaaac",
+              "recurrenceId": "2027-01-11T14:00:00",
+              "recurrenceRule": null,
+              "start": "2027-01-11T14:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Weekly sync"
+            }
+          ],
+          "notFound": [],
+          "state": "state-5"
+        },
+        "1"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

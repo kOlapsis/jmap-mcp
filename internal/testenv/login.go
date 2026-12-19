@@ -30,7 +30,7 @@ func (s *Stalwart) Login(t testing.TB, email, password string) *jmapc.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := env.Register(ctx, srv.Meta, "jmap-mcp test", []string{"http://127.0.0.1/callback"}, false)
+	reg, err := env.Register(ctx, srv.Meta, "jmap-mcp test", []string{"http://127.0.0.1/callback"}, false, srv.ResourceScopes...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.n++
 	ex := Exchange{Method: req.Method, Path: req.URL.Path, Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type")}
 	if json.Valid(reqBody) {
-		ex.Request = stableRequest(reqBody)
+		ex.Request = r.stableRequest(reqBody)
 	} else if len(reqBody) > 0 {
 		ex.RequestBody = reqBody
 	}
@@ -92,9 +92,8 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// stableRequest sorts the capabilities a request uses, which the client sends in no fixed order.
-// The method calls stay as sent, since the replay matches them byte for byte.
-func stableRequest(body []byte) json.RawMessage {
+// stableRequest keeps write preconditions tied to the state returned by the preceding read.
+func (r *recorder) stableRequest(body []byte) json.RawMessage {
 	var v map[string]json.RawMessage
 	var using []string
 	if json.Unmarshal(body, &v) != nil || json.Unmarshal(v["using"], &using) != nil {
@@ -102,6 +101,21 @@ func stableRequest(body []byte) json.RawMessage {
 	}
 	slices.Sort(using)
 	v["using"], _ = json.Marshal(using)
+	if bytes.Contains(v["methodCalls"], []byte(`"ifInState"`)) {
+		var calls [][]any
+		d := json.NewDecoder(bytes.NewReader(v["methodCalls"]))
+		d.UseNumber()
+		if d.Decode(&calls) != nil {
+			return body
+		}
+		for _, call := range calls {
+			if len(call) == 3 {
+				args, _ := call[1].(map[string]any)
+				r.placeholders(args, "ifInState")
+			}
+		}
+		v["methodCalls"], _ = json.Marshal(calls)
+	}
 	out, err := json.Marshal(v)
 	if err != nil {
 		return body

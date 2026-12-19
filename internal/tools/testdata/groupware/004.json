@@ -1,0 +1,71 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "create": {
+            "new": {
+              "@type": "Event",
+              "calendarIds": {
+                "b": true
+              },
+              "description": "Bring the card",
+              "duration": "PT45M",
+              "locations": {
+                "l1": {
+                  "@type": "Location",
+                  "name": "12 rue de Rivoli"
+                }
+              },
+              "showWithoutTime": false,
+              "start": "2027-01-05T10:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Dentist",
+              "uid": "ed875795-5aef-4448-a724-a8b4053c58a3"
+            }
+          },
+          "sendSchedulingMessages": false
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "created": {
+            "new": {
+              "created": "2026-12-19T22:54:45Z",
+              "hideAttendees": false,
+              "id": "b",
+              "isDraft": false,
+              "isOrigin": true,
+              "mayInviteOthers": false,
+              "mayInviteSelf": false,
+              "updated": "2026-12-19T22:54:45Z",
+              "useDefaultAlerts": false,
+              "version": "2.0"
+            }
+          },
+          "newState": "state-3",
+          "oldState": "state-2"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

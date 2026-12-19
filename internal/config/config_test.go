@@ -11,11 +11,11 @@ import (
 
 func TestParseFlagsAfterArguments(t *testing.T) {
 	dir := t.TempDir()
-	c, err := Parse([]string{"client", "add", "alice@example.com", "--client-id", "webui", "--data-dir", dir}, io.Discard)
+	c, err := Parse([]string{"client", "add", "alice@example.com", "--client-id", "webui", "--client-calendars", "--client-contacts", "--data-dir", dir}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Command != "client" || !slices.Equal(c.Args, []string{"add", "alice@example.com"}) || c.ClientID != "webui" || c.DataDir != dir {
+	if c.Command != "client" || !slices.Equal(c.Args, []string{"add", "alice@example.com"}) || c.ClientID != "webui" || !c.ClientCalendars || !c.ClientContacts || c.DataDir != dir {
 		t.Fatalf("%+v", c)
 	}
 }
@@ -323,5 +323,16 @@ func TestSessionURLWithStaticToken(t *testing.T) {
 		if _, err := Parse([]string{"stdio", "--dev-allow-http", "--session-url", bad}, io.Discard); err == nil {
 			t.Errorf("%q accepted with a token", bad)
 		}
+	}
+}
+
+func TestAttachmentDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(EnvPrefix+"ATTACHMENT_DIR", dir)
+	if cfg, err := Parse([]string{"stdio"}, io.Discard); err != nil || cfg.AttachmentDir != dir {
+		t.Fatalf("%v %v", cfg, err)
+	}
+	if _, err := Parse([]string{"serve"}, io.Discard); err == nil {
+		t.Fatal("HTTP accepted local files")
 	}
 }

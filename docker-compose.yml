@@ -8,7 +8,7 @@ services:
     volumes:
       - jmap-mcp-data:/data
     # environment:
-    #   JMAP_MCP_ENABLE_SEND: "true"   # allow sending (each message is confirmed by the user)
+    #   JMAP_MCP_ENABLE_SEND: "true"   # allow sending with approval per message or sender
     #   JMAP_MCP_LOG_LEVEL: debug
     networks:
       - traefik

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // Exchange is one recorded HTTP exchange with a JMAP server.
@@ -83,11 +85,26 @@ func Replay(t testing.TB, dir string) string {
 
 func callsKey(body json.RawMessage) string {
 	var req struct {
-		Using []string        `json:"using"`
-		Calls json.RawMessage `json:"methodCalls"`
+		Using []string `json:"using"`
+		Calls [][]any  `json:"methodCalls"`
 	}
-	_ = json.Unmarshal(body, &req)
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	_ = d.Decode(&req)
 	slices.Sort(req.Using)
+	// Each new event or contact gets a fresh UUID. Keep updates and all other fields exact.
+	for _, call := range req.Calls {
+		if len(call) != 3 || (call[0] != "CalendarEvent/set" && call[0] != "ContactCard/set") {
+			continue
+		}
+		args, _ := call[1].(map[string]any)
+		create, _ := args["create"].(map[string]any)
+		record, _ := create["new"].(map[string]any)
+		uid, _ := record["uid"].(string)
+		if id, err := uuid.Parse(uid); err == nil && id.Version() == 4 {
+			record["uid"] = "<generated>"
+		}
+	}
 	b, _ := json.Marshal(req)
 	return string(b)
 }

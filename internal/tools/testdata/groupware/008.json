@@ -1,0 +1,64 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "create": {
+            "new": {
+              "@type": "Event",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "P1D",
+              "showWithoutTime": true,
+              "start": "2027-01-06T00:00:00",
+              "timeZone": null,
+              "title": "Holiday",
+              "uid": "c38197f5-df5f-4ed4-bf45-c29c987951dd"
+            }
+          },
+          "sendSchedulingMessages": false
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/set",
+        {
+          "accountId": "c",
+          "created": {
+            "new": {
+              "created": "2026-12-19T22:54:45Z",
+              "hideAttendees": false,
+              "id": "d",
+              "isDraft": false,
+              "isOrigin": true,
+              "mayInviteOthers": false,
+              "mayInviteSelf": false,
+              "updated": "2026-12-19T22:54:45Z",
+              "useDefaultAlerts": false,
+              "version": "2.0"
+            }
+          },
+          "newState": "state-5",
+          "oldState": "state-4"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

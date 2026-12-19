@@ -231,3 +231,30 @@ func (s *Store) SetDefault(ctx context.Context, userID, email string) error {
 	}
 	return tx.Commit()
 }
+
+// Senders lists exact identities approved for unattended sending in one account and client.
+func (s *Store) Senders(ctx context.Context, scope string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT sender FROM send_permissions WHERE scope = ? ORDER BY sender", s.Hash(scope))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	senders := []string{}
+	for rows.Next() {
+		var sender string
+		if err := rows.Scan(&sender); err != nil {
+			return nil, err
+		}
+		senders = append(senders, sender)
+	}
+	return senders, rows.Err()
+}
+
+func (s *Store) SetSender(ctx context.Context, scope, sender string, allow bool) error {
+	query := "DELETE FROM send_permissions WHERE scope = ? AND sender = ?"
+	if allow {
+		query = "INSERT INTO send_permissions (scope, sender) VALUES (?, ?) ON CONFLICT DO NOTHING"
+	}
+	_, err := s.db.ExecContext(ctx, query, s.Hash(scope), sender)
+	return err
+}

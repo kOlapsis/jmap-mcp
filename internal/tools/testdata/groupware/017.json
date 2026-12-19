@@ -1,0 +1,68 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "ids": [
+            "h122feaaaaac"
+          ],
+          "properties": [
+            "id",
+            "calendarIds",
+            "title",
+            "start",
+            "timeZone",
+            "duration",
+            "showWithoutTime",
+            "locations",
+            "status",
+            "recurrenceId",
+            "baseEventId",
+            "recurrenceRule",
+            "recurrenceRules"
+          ]
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:calendars",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "CalendarEvent/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "baseEventId": "c",
+              "calendarIds": {
+                "b": true
+              },
+              "duration": "PT60M",
+              "id": "h122feaaaaac",
+              "recurrenceId": "2027-01-18T14:00:00",
+              "recurrenceRule": null,
+              "start": "2027-01-18T14:00:00",
+              "timeZone": "Europe/Paris",
+              "title": "Weekly sync"
+            }
+          ],
+          "notFound": [],
+          "state": "state-6"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

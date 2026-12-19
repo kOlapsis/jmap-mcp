@@ -1,0 +1,76 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/query",
+        {
+          "accountId": "c",
+          "filter": {
+            "inAddressBook": "b",
+            "text": "acme"
+          },
+          "position": 0,
+          "limit": 20,
+          "calculateTotal": true
+        },
+        "0"
+      ],
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "#ids": {
+            "resultOf": "0",
+            "name": "ContactCard/query",
+            "path": "/ids"
+          },
+          "properties": [
+            "id",
+            "addressBookIds",
+            "name",
+            "emails",
+            "phones",
+            "organizations",
+            "kind"
+          ]
+        },
+        "1"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/query",
+        {
+          "accountId": "c",
+          "canCalculateChanges": true,
+          "ids": [],
+          "position": 0,
+          "queryState": "state-3",
+          "total": 0
+        },
+        "0"
+      ],
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "list": [],
+          "notFound": [],
+          "state": "state-3"
+        },
+        "1"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

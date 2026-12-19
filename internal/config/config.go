@@ -19,23 +19,26 @@ import (
 
 // Config holds deployment settings; every field has a working default.
 type Config struct {
-	Command     string
-	DataDir     string
-	Listen      string
-	PublicURL   string
-	ResourceURL string
-	Name        string
-	LogLevel    slog.Level
-	EnableSend  bool
-	ReadOnly    bool
-	Stateless   bool
-	Net         netguard.Options
+	Command       string
+	DataDir       string
+	AttachmentDir string
+	Listen        string
+	PublicURL     string
+	ResourceURL   string
+	Name          string
+	LogLevel      slog.Level
+	EnableSend    bool
+	ReadOnly      bool
+	Stateless     bool
+	Net           netguard.Options
 
-	Args         []string
-	ClientID     string
-	ClientSecret string
-	ClientAuth   string
-	ClientHTTP   bool
+	Args            []string
+	ClientID        string
+	ClientSecret    string
+	ClientAuth      string
+	ClientHTTP      bool
+	ClientCalendars bool
+	ClientContacts  bool
 
 	// Token is a static bearer credential (an API key or a long-lived access token) for the local mode.
 	Token string
@@ -64,13 +67,14 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 		fs.BoolVar(p, name, v, usage)
 	}
 	str(&c.DataDir, "data-dir", "", "data directory (default: $XDG_CONFIG_HOME/jmap-mcp or OS equivalent)")
+	str(&c.AttachmentDir, "attachment-dir", "", "stdio only: allow attaching files relative to this directory")
 	str(&c.Listen, "listen", ":8080", "HTTP listen address of serve (default :8080)")
 	str(&c.PublicURL, "public-url", "", "public base URL of the bridge (default: derived from X-Forwarded-* headers)")
 	str(&c.Name, "name", "", "display name shown by MCP clients for this server")
 	str(&c.ResourceURL, "resource-url", "", "public URL of the MCP endpoint, on the origin of --public-url (default: <public URL>/mcp)")
 	str(&level, "log-level", "info", "log level: debug, info (default), warn, error")
-	boolean(&c.EnableSend, "enable-send", "allow sending email (always confirmed by the user)")
-	boolean(&c.ReadOnly, "read-only", "register only the tools that read email: no flags, moves, folders, deletion, drafts, sending, vacation reply or filter rules")
+	boolean(&c.EnableSend, "enable-send", "allow sending email with user approval per message or sender")
+	boolean(&c.ReadOnly, "read-only", "allow only reading mail, calendars and contacts")
 	boolean(&c.Stateless, "stateless", "use stateless Streamable HTTP for MCP requests (serve)")
 	boolean(&c.Net.AllowPrivate, "allow-private-networks", "allow mail servers on private or loopback addresses (disables part of the SSRF protection)")
 	boolean(&c.Net.AllowHTTP, "dev-allow-http", "development only: accept plain http mail servers")
@@ -80,6 +84,8 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&c.ClientSecret, "client-secret", "", "client add: client secret, empty for a public client")
 	str(&c.ClientAuth, "auth-method", "", "client add: none (default without secret), client_secret_basic (default with a secret) or client_secret_post")
 	boolean(&c.ClientHTTP, "http", "client add: declare the client for the HTTP mode (serve), with the redirect address <public-url>/callback")
+	boolean(&c.ClientCalendars, "client-calendars", "client add: the OAuth client is registered for calendars")
+	boolean(&c.ClientContacts, "client-contacts", "client add: the OAuth client is registered for contacts")
 	str(&c.SessionURL, "session-url", "", "the only JMAP session URL to connect to (skips discovery, refuses other servers); with a static token, also an email address to discover it from")
 	str(&tokenFile, "token-file", "", "stdio with a static token: file holding the bearer token (an API key); "+EnvPrefix+"TOKEN passes it directly")
 	fs.Usage = func() {
@@ -111,6 +117,9 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 			}
 			c.Net.Resolve[from] = to
 		}
+	}
+	if c.AttachmentDir != "" && c.Command != "" && c.Command != "stdio" {
+		return nil, errors.New("--attachment-dir only works in local mode (stdio)")
 	}
 	if err := c.staticToken(tokenFile); err != nil {
 		return nil, err

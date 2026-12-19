@@ -685,3 +685,72 @@ func TestAccountAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalJMAPScopes(t *testing.T) {
+	m := &Meta{}
+	m.ScopesSupported = []string{"openid", MailScope, ContactsScope, "offline_access"}
+	if got := Scopes(m, []string{CalendarsScope, ContactsScope, "profile", "unrelated"}); !slices.Equal(got, []string{"openid", MailScope, CalendarsScope, ContactsScope, "offline_access"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestRegisteredScopes(t *testing.T) {
+	m := &Meta{}
+	m.ScopesSupported = []string{"openid", MailScope, ContactsScope, "offline_access"}
+	resource := []string{CalendarsScope} // Only the JMAP resource advertises calendars.
+	for _, tc := range []struct {
+		name, granted string
+		want          []string
+	}{
+		{"omitted", "", Scopes(m, resource)},
+		{"restricted", "openid " + MailScope + " " + ContactsScope + " offline_access", []string{"openid", MailScope, ContactsScope, "offline_access"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct{ Scope string }
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Scope != strings.Join(Scopes(m, resource), " ") {
+					t.Errorf("registration scope %q, err %v", req.Scope, err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				json.NewEncoder(w).Encode(map[string]string{"client_id": "test", "scope": tc.granted})
+			}))
+			defer srv.Close()
+			m.RegistrationEndpoint = srv.URL
+			env := NewEnv(netguard.Options{AllowPrivate: true, AllowHTTP: true}, nil)
+			reg, err := env.Register(t.Context(), m, "test", []string{"http://127.0.0.1/callback"}, false, resource...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(reg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved Registration
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if got := AuthConfig(m, &saved, "", resource).Scopes; !slices.Equal(got, tc.want) || !slices.Equal(saved.Scopes, tc.want) {
+				t.Fatalf("registered %v, requested %v, want %v", saved.Scopes, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLegacyAndStaticScopes(t *testing.T) {
+	m := &Meta{}
+	m.ScopesSupported = []string{"openid", MailScope, ContactsScope, "offline_access"}
+	static := &Registration{Static: true}
+	for _, reg := range []*Registration{{ClientID: "legacy"}, static} {
+		if got := AuthConfig(m, reg, "", []string{CalendarsScope}).Scopes; !slices.Equal(got, []string{"openid", MailScope, "offline_access"}) {
+			t.Fatalf("unregistered extra scopes: %v", got)
+		}
+	}
+	static.SetStaticScopes(true, false)
+	if got := AuthConfig(m, static, "", []string{CalendarsScope}).Scopes; !slices.Equal(got, []string{"openid", MailScope, CalendarsScope, "offline_access"}) {
+		t.Fatalf("declared calendar scope: %v", got)
+	}
+	if got := AuthConfig(m, static, "", nil).Scopes; !slices.Equal(got, []string{"openid", MailScope, "offline_access"}) {
+		t.Fatalf("unadvertised scope: %v", got)
+	}
+}

@@ -1,0 +1,52 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "ifInState": "state-3",
+          "update": {
+            "b": {
+              "notes": null,
+              "phones": {
+                "v1": {
+                  "number": "+33 1 23 45 67 89"
+                },
+                "v2": {
+                  "number": "+33 6 00 00 00 00"
+                }
+              }
+            }
+          }
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "newState": "state-4",
+          "oldState": "state-3",
+          "updated": {
+            "b": null
+          }
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

@@ -24,9 +24,24 @@ func TestRecordingsAreStable(t *testing.T) {
 }
 
 func TestRecordedRequestsAreStable(t *testing.T) {
-	a := stableRequest([]byte(`{"using":["urn:ietf:params:jmap:mail","urn:ietf:params:jmap:core"],"methodCalls":[["Mailbox/get",{"accountId":"b","ids":null},"0"]]}`))
-	b := stableRequest([]byte(`{"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Mailbox/get",{"accountId":"b","ids":null},"0"]]}`))
+	r := &recorder{}
+	a := r.stableRequest([]byte(`{"using":["urn:ietf:params:jmap:mail","urn:ietf:params:jmap:core"],"methodCalls":[["Mailbox/get",{"accountId":"b","ids":null},"0"]]}`))
+	b := r.stableRequest([]byte(`{"using":["urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail"],"methodCalls":[["Mailbox/get",{"accountId":"b","ids":null},"0"]]}`))
 	if string(a) != string(b) {
 		t.Fatalf("capability order kept:\n%s\n%s", a, b)
+	}
+}
+
+func TestReplayWritePreconditions(t *testing.T) {
+	r := &recorder{}
+	r.stable([]byte(`{"methodResponses":[["CalendarEvent/get",{"state":"abc"},"0"]]}`))
+	got := r.stableRequest([]byte(`{"using":[],"methodCalls":[["CalendarEvent/set",{"ifInState":"abc","destroy":["a"]},"0"]]}`))
+	want := callsKey([]byte(`{"using":[],"methodCalls":[["CalendarEvent/set",{"ifInState":"state-1","destroy":["a"]},"0"]]}`))
+	if callsKey(got) != want {
+		t.Fatalf("condition %s", got)
+	}
+	other := r.stableRequest([]byte(`{"using":[],"methodCalls":[["CalendarEvent/set",{"ifInState":"def","destroy":["a"]},"0"]]}`))
+	if callsKey(other) == want {
+		t.Fatal("write against a different state matched")
 	}
 }

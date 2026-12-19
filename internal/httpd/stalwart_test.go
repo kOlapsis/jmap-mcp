@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
+	"github.com/kOlapsis/jmap-mcp/internal/config"
 	"github.com/kOlapsis/jmap-mcp/internal/testenv"
 )
 
@@ -21,7 +22,7 @@ func TestStalwartHTTPMode(t *testing.T) {
 	sw := testenv.Start(t)
 	alice := sw.CreateUser(t, "alice", "alice-password-1")
 	sw.Seed(t, alice, "alice-password-1", testenv.Fixtures...)
-	b := newBridge(t, sw.Net().Resolve)
+	b := newBridgeWith(t, sw.Net().Resolve, func(cfg *config.Config) { cfg.EnableSend = true })
 	ctx := context.Background()
 	h, err := auth.NewAuthorizationCodeHandler(&auth.AuthorizationCodeHandlerConfig{
 		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
@@ -42,7 +43,12 @@ func TestStalwartHTTPMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil).Connect(ctx,
+	asked := false
+	opts := &mcp.ClientOptions{ElicitationHandler: func(_ context.Context, r *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+		asked = strings.Contains(r.Params.Message, alice)
+		return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
+	}}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, opts).Connect(ctx,
 		&mcp.StreamableClientTransport{Endpoint: b.http.URL + "/mcp", OAuthHandler: h}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -57,8 +63,14 @@ func TestStalwartHTTPMode(t *testing.T) {
 	for _, tool := range tl.Tools {
 		names += tool.Name + " "
 	}
-	if !strings.Contains(names, "list_identities") || !strings.Contains(names, "sieve_scripts") {
-		t.Fatalf("optional tools missing in HTTP mode: %s", names)
+	for _, name := range []string{"list_identities", "sieve_scripts", "list_calendars", "search_contacts", "send_email", "send_permissions"} {
+		if !strings.Contains(names, name) {
+			t.Fatalf("missing %s in HTTP mode: %s", name, names)
+		}
+	}
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "send_permissions", Arguments: map[string]any{"action": "grant", "sender": alice}})
+	if err != nil || res.IsError || !asked || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, alice) {
+		t.Fatalf("HTTP grant: %v %+v", err, res)
 	}
 	hosts, _ := b.srv.st.StaticHosts(ctx, hostKind)
 	if len(hosts) != 0 {

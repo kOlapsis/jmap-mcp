@@ -1,0 +1,76 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "ids": [
+            "b"
+          ],
+          "properties": [
+            "id",
+            "addressBookIds",
+            "name",
+            "emails",
+            "phones",
+            "organizations",
+            "kind"
+          ]
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "addressBookIds": {
+                "b": true
+              },
+              "emails": {
+                "v1": {
+                  "address": "bob@example.org"
+                }
+              },
+              "id": "b",
+              "name": {
+                "full": "Bob Martin"
+              },
+              "organizations": {
+                "v1": {
+                  "name": "ACME"
+                }
+              },
+              "phones": {
+                "v1": {
+                  "number": "+33 1 23 45 67 89"
+                },
+                "v2": {
+                  "number": "+33 6 00 00 00 00"
+                }
+              }
+            }
+          ],
+          "notFound": [],
+          "state": "state-4"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

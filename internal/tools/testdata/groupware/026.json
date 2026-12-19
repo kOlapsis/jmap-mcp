@@ -1,0 +1,73 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "create": {
+            "new": {
+              "@type": "Card",
+              "addressBookIds": {
+                "b": true
+              },
+              "emails": {
+                "v1": {
+                  "address": "bob@example.org"
+                }
+              },
+              "name": {
+                "full": "Bob Martin"
+              },
+              "notes": {
+                "v1": {
+                  "note": "Met at FOSDEM"
+                }
+              },
+              "organizations": {
+                "v1": {
+                  "name": "ACME"
+                }
+              },
+              "phones": {
+                "v1": {
+                  "number": "+33 6 12 34 56 78"
+                }
+              },
+              "uid": "df6618c0-ecec-41a6-abe0-027b93b5604f",
+              "version": "1.0"
+            }
+          }
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "created": {
+            "new": {
+              "id": "b"
+            }
+          },
+          "newState": "state-3",
+          "oldState": "state-2"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

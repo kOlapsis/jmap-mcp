@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.kOlapsis/jmap-mcp",
   "title": "JMAP mail",
-  "description": "Read, organize, draft and send email on any JMAP server, with OAuth sign-in and zero configuration",
+  "description": "Manage JMAP mail, attachments, calendars and contacts with OAuth sign-in",
   "version": "0.1.0",
   "repository": {
     "url": "https://github.com/kOlapsis/jmap-mcp",
@@ -37,7 +37,7 @@
       "environmentVariables": [
         {
           "name": "JMAP_MCP_ENABLE_SEND",
-          "description": "Allow sending email; every message is still confirmed by the user",
+          "description": "Allow sending email with approval per message or sender",
           "default": "false",
           "choices": ["true", "false"]
         },
@@ -59,7 +59,7 @@
       "environmentVariables": [
         {
           "name": "JMAP_MCP_ENABLE_SEND",
-          "description": "Allow sending email; every message is still confirmed by the user",
+          "description": "Allow sending email with approval per message or sender",
           "default": "false",
           "choices": ["true", "false"]
         }

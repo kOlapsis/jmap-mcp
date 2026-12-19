@@ -1,0 +1,42 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "destroy": [
+            "b"
+          ],
+          "ifInState": "state-4"
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "ContactCard/set",
+        {
+          "accountId": "c",
+          "destroyed": [
+            "b"
+          ],
+          "newState": "state-5",
+          "oldState": "state-4"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

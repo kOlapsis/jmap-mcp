@@ -1,0 +1,47 @@
+{
+  "method": "POST",
+  "path": "/jmap/",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "request": {
+    "methodCalls": [
+      [
+        "AddressBook/get",
+        {
+          "accountId": "c",
+          "properties": [
+            "id",
+            "name",
+            "isDefault"
+          ]
+        },
+        "0"
+      ]
+    ],
+    "using": [
+      "urn:ietf:params:jmap:contacts",
+      "urn:ietf:params:jmap:core"
+    ]
+  },
+  "response": {
+    "methodResponses": [
+      [
+        "AddressBook/get",
+        {
+          "accountId": "c",
+          "list": [
+            {
+              "id": "b",
+              "isDefault": true,
+              "name": "Stalwart Address Book (alice@example.test)"
+            }
+          ],
+          "notFound": [],
+          "state": "state-2"
+        },
+        "0"
+      ]
+    ],
+    "sessionState": "state-1"
+  }
+}

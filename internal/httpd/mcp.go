@@ -60,7 +60,7 @@ func (s *Server) verify(ctx context.Context, token string, r *http.Request) (*au
 	if !oauthex.MatchesResource([]string{g.Resource}, s.resource(r)) {
 		return nil, fmt.Errorf("%w: token issued for another resource", auth.ErrInvalidToken)
 	}
-	return &auth.TokenInfo{Scopes: strings.Fields(g.Scope), Expiration: time.Unix(g.ExpiresAt, 0), UserID: g.UserID}, nil
+	return &auth.TokenInfo{Scopes: strings.Fields(g.Scope), Expiration: time.Unix(g.ExpiresAt, 0), UserID: g.UserID, Extra: map[string]any{"client_id": g.ClientID}}, nil
 }
 
 // serverFor returns the MCP server of the authenticated user; each user gets its own.
@@ -72,7 +72,7 @@ func (s *Server) serverFor(r *http.Request) *mcp.Server {
 	s.mu.Lock()
 	srv, ok := s.servers[ti.UserID]
 	if !ok {
-		srv = tools.New(tools.Options{Backend: &userBackend{s: s, user: ti.UserID}, SendEnabled: s.cfg.EnableSend, ReadOnly: s.cfg.ReadOnly, Mode: "http", Version: s.version, Title: s.cfg.Name, Logger: s.log})
+		srv = tools.New(tools.Options{Permissions: s.st, Backend: &userBackend{s: s, user: ti.UserID}, SendEnabled: s.cfg.EnableSend, ReadOnly: s.cfg.ReadOnly, Mode: "http", Version: s.version, Title: s.cfg.Name, Logger: s.log})
 		s.servers[ti.UserID] = srv
 	}
 	s.mu.Unlock()
@@ -137,7 +137,7 @@ func (b *userBackend) Accounts(ctx context.Context) ([]*tools.Account, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, &tools.Account{Email: r.Email, Client: c, Default: r.Default})
+		out = append(out, &tools.Account{ID: r.ID, Email: r.Email, Client: c, Default: r.Default})
 	}
 	return out, nil
 }

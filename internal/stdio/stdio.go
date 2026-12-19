@@ -24,6 +24,7 @@ import (
 	"github.com/kOlapsis/jmap-mcp/internal/config"
 	"github.com/kOlapsis/jmap-mcp/internal/jmapc"
 	"github.com/kOlapsis/jmap-mcp/internal/mailview"
+	"github.com/kOlapsis/jmap-mcp/internal/store"
 	"github.com/kOlapsis/jmap-mcp/internal/tools"
 )
 
@@ -34,6 +35,7 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 	b := &backend{cfg: cfg, log: log}
 	var connector tools.Connector
 	var pinned string
+	var permissions tools.SenderPermissions
 	if cfg.Token != "" {
 		acct, err := staticAccount(ctx, cfg, net.DefaultResolver)
 		if err != nil {
@@ -41,6 +43,18 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		}
 		log.Info("static token account", "account", acct.Email)
 		b.accounts = []*tools.Account{acct}
+		if cfg.EnableSend && !cfg.ReadOnly {
+			key, _, err := store.MasterKey(cfg.DataDir, true)
+			if err != nil {
+				return err
+			}
+			st, err := store.Open(cfg.DataDir, key)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			permissions = st
+		}
 	} else {
 		mgr, err := newManager(cfg, log)
 		if err != nil {
@@ -49,8 +63,18 @@ func Run(ctx context.Context, cfg *config.Config, version string, log *slog.Logg
 		defer mgr.Close()
 		b.mgr = mgr
 		connector, pinned = mgr, mgr.env.PinnedHost()
+		permissions = mgr.st
 	}
-	srv := tools.New(tools.Options{Backend: b, Connector: connector, PinnedServer: pinned, SendEnabled: cfg.EnableSend, ReadOnly: cfg.ReadOnly, Mode: "stdio", Version: version, Title: cfg.Name, Logger: log})
+	var root *os.Root
+	if cfg.AttachmentDir != "" && !cfg.ReadOnly {
+		var err error
+		root, err = os.OpenRoot(cfg.AttachmentDir)
+		if err != nil {
+			return fmt.Errorf("opening --attachment-dir: %w", err)
+		}
+		defer root.Close()
+	}
+	srv := tools.New(tools.Options{Permissions: permissions, AttachmentRoot: root, Backend: b, Connector: connector, PinnedServer: pinned, SendEnabled: cfg.EnableSend, ReadOnly: cfg.ReadOnly, Mode: "stdio", Version: version, Title: cfg.Name, Logger: log})
 	if b.mgr != nil {
 		b.mgr.onChange = func() { srv.Sync(context.WithoutCancel(ctx)) }
 	}
