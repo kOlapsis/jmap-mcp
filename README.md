@@ -81,6 +81,10 @@ Call `get_email` to find attachment IDs, then pass `email_id` and `attachment_id
 `format: "location"`, give a signed 15-minute download URL over HTTP or a private temporary
 file in local mode. Use `format: "base64"` for raw content up to 1 MiB.
 
+Both `create_draft` and direct `send_email` accept an HTML fragment in `html_body`.
+Provide `body` for a custom plain-text alternative, or omit it to generate one from HTML.
+For example, `{"to":["alice@example.org"],"html_body":"<p>Hello <strong>Alice</strong>!</p>"}`.
+
 When composing with `create_draft` or `send_email`, each entry in `attachments` takes one
 source. New uploads can total up to 50 MiB per message, subject to client and server limits.
 
