@@ -1611,3 +1611,47 @@ func TestAddClientHTTPPublicURL(t *testing.T) {
 		}
 	})
 }
+
+// With allowed redirects set, only clients of the listed applications are served: at registration, for
+// metadata documents and at authorization for clients registered before the list was set.
+func TestAllowedRedirects(t *testing.T) {
+	mail := newFakeMail(t)
+	const id = "https://client.example/oauth/metadata.json"
+	doc := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"client_id": id, "client_name": "Other", "redirect_uris": []string{webClientRedirect}, "token_endpoint_auth_method": "none"})
+	}))
+	defer doc.Close()
+	resolve := mailResolve(mail)
+	du, _ := url.Parse(doc.URL)
+	resolve["client.example:443"] = du.Host
+	b := newBridge(t, resolve)
+	_, early := register(t, b, `{"redirect_uris":["https://evil.example/cb"],"token_endpoint_auth_method":"none"}`)
+	b.srv.cfg.AllowedRedirects = []string{"chatgpt.com", "loopback"}
+
+	for body, want := range map[string]int{
+		`{"redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"],"token_endpoint_auth_method":"none"}`: http.StatusCreated,
+		`{"redirect_uris":["` + clientRedirect + `"],"token_endpoint_auth_method":"none"}`:                                http.StatusCreated,
+		`{"redirect_uris":["https://evil.example/cb"],"token_endpoint_auth_method":"none"}`:                               http.StatusBadRequest,
+		`{"redirect_uris":["https://sub.chatgpt.com/cb"],"token_endpoint_auth_method":"none"}`:                            http.StatusBadRequest,
+		`{"redirect_uris":["com.example.app:/cb"],"token_endpoint_auth_method":"none"}`:                                   http.StatusBadRequest,
+	} {
+		if status, _ := register(t, b, body); status != want {
+			t.Errorf("register %s: %d, want %d", body, status, want)
+		}
+	}
+	for _, c := range []*oauthClient{{b: b, id: id, redirect: webClientRedirect}, {b: b, id: early["client_id"].(string), redirect: "https://evil.example/cb"}} {
+		resp, err := http.Get(c.authURL(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest || strings.Contains(string(page), `name="request"`) {
+			t.Errorf("client %s reached the consent page: %d %s", c.id, resp.StatusCode, page)
+		}
+	}
+	_, reg := register(t, b, `{"redirect_uris":["`+clientRedirect+`"],"token_endpoint_auth_method":"none"}`)
+	if tok := (&oauthClient{b: b, id: reg["client_id"].(string)}).login(t); tok["access_token"] == nil {
+		t.Fatal("an allowed loopback client could not sign in")
+	}
+}

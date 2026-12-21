@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--allowed-redirects` (`JMAP_MCP_ALLOWED_REDIRECTS`): `serve` only accepts OAuth clients whose redirect
+  URIs are on the listed hosts (or loopback), so a phishing link cannot connect an unknown application.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

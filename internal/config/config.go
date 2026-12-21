@@ -30,7 +30,9 @@ type Config struct {
 	EnableSend    bool
 	ReadOnly      bool
 	Stateless     bool
-	Net           netguard.Options
+	// AllowedRedirects limits the redirect hosts of OAuth clients of serve; empty allows any.
+	AllowedRedirects []string
+	Net              netguard.Options
 
 	Args            []string
 	ClientID        string
@@ -60,7 +62,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	}
 	fs := flag.NewFlagSet("jmap-mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var level, resolve, tokenFile string
+	var level, resolve, tokenFile, redirects string
 	str := func(p *string, name, def, usage string) { fs.StringVar(p, name, env(name, def), usage) }
 	boolean := func(p *bool, name, usage string) {
 		v, _ := strconv.ParseBool(env(name, "false"))
@@ -75,6 +77,7 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	str(&level, "log-level", "info", "log level: debug, info (default), warn, error")
 	boolean(&c.EnableSend, "enable-send", "allow sending email with user approval per message or sender")
 	boolean(&c.ReadOnly, "read-only", "allow only reading mail, calendars and contacts")
+	str(&redirects, "allowed-redirects", "", "serve: comma-separated host names whose https redirect URIs OAuth clients may use (e.g. claude.ai,chatgpt.com), plus loopback for local apps; empty allows any")
 	boolean(&c.Stateless, "stateless", "use stateless Streamable HTTP for MCP requests (serve)")
 	boolean(&c.Net.AllowPrivate, "allow-private-networks", "allow mail servers on private or loopback addresses (disables part of the SSRF protection)")
 	boolean(&c.Net.AllowHTTP, "dev-allow-http", "development only: accept plain http mail servers")
@@ -107,6 +110,14 @@ func Parse(args []string, stderr io.Writer) (*Config, error) {
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(level)); err != nil {
 		return nil, fmt.Errorf("invalid log level %q", level)
+	}
+	for _, h := range strings.Split(redirects, ",") {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+			if strings.ContainsAny(h, "/:@ ") {
+				return nil, fmt.Errorf("invalid allowed redirect host %q: give a host name such as claude.ai, or loopback", h)
+			}
+			c.AllowedRedirects = append(c.AllowedRedirects, h)
+		}
 	}
 	if resolve != "" {
 		c.Net.Resolve = map[string]string{}
