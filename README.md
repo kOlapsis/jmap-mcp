@@ -480,6 +480,7 @@ environment variable `JMAP_MCP_<FLAG>` (for example `JMAP_MCP_ENABLE_SEND=true`)
 | `--enable-send` | `false` | Register `send_email` and `send_permissions` when the server supports submission. |
 | `--attachment-dir` | | Allow attaching files under this directory in stdio mode. Disabled by default. |
 | `--read-only` | `false` | Read mail, calendars and contacts. Disables all changes to them and overrides `--enable-send`. |
+| `--allowed-redirects` | empty | `serve`: comma-separated host names whose https redirect URIs OAuth clients may use (exact host, for example `claude.ai,chatgpt.com`), plus `loopback` for local apps. Other clients are refused at registration, for metadata documents and at authorization. Empty allows any client. |
 | `--stateless` | `false` | Use stateless MCP Streamable HTTP transport (`serve`) instead of stateful sessions. POST-only; GET and DELETE return 405. |
 | `--allow-private-networks` | `false` | Allow mail servers on private or loopback addresses (for example on the same LAN). It disables part of the SSRF protection. |
 | `--session-url` | none | Pin the bridge to one JMAP server: the session URL, for example `https://mail.example.com/.well-known/jmap`. With a static token, the token's server, which may also be an email address to discover it from. |
