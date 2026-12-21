@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Shared mailboxes: other mail accounts in the JMAP session of a connected account, such as group
+  mailboxes the user is a member of, appear in `list_accounts` (`shared`, `via`) and are used by the
+  mail tools when passed as `account`. They are never the implicit account; calendar and contact
+  tools refuse them.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added
