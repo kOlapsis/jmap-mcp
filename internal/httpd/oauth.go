@@ -94,6 +94,33 @@ func validRedirectURI(raw string) bool {
 	}
 }
 
+// redirectAllowed applies the operator's list of redirect hosts: https URIs on a listed host (exactly, not
+// its subdomains), and loopback redirects when loopback is listed. Private-use schemes are refused when a
+// list is set, since any app can claim them.
+func (s *Server) redirectAllowed(raw string) bool {
+	if len(s.cfg.AllowedRedirects) == 0 {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return slices.Contains(s.cfg.AllowedRedirects, strings.ToLower(u.Hostname()))
+	case "http":
+		return isLoopback(u.Hostname()) && slices.Contains(s.cfg.AllowedRedirects, "loopback")
+	}
+	return false
+}
+
+func hostOf(raw string) string {
+	if u, err := url.Parse(raw); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
 func isLoopback(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
@@ -129,6 +156,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	for _, u := range req.RedirectURIs {
 		if !validRedirectURI(u) {
 			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "redirect URIs must be https, http loopback or a private-use scheme, without fragment: "+u)
+			return
+		}
+		if !s.redirectAllowed(u) {
+			s.log.Info("client registration refused", "redirect_host", hostOf(u))
+			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "this bridge only accepts clients of the applications its operator allows")
 			return
 		}
 	}
@@ -229,6 +261,9 @@ func (s *Server) lookupClient(ctx context.Context, id string) (*store.Client, er
 		if !validRedirectURI(u) {
 			return nil, errors.New("client metadata document: invalid redirect URI")
 		}
+		if !s.redirectAllowed(u) {
+			return nil, errors.New("client metadata document: redirect host not allowed by the operator")
+		}
 		// A client that prefers a key must not be served as a public client on a loopback redirect:
 		// any local program could receive the code there and redeem it with its own PKCE verifier.
 		if doc.AuthMethod != "" && doc.AuthMethod != "none" && isLoopbackRedirect(u) {
@@ -306,6 +341,11 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	if !redirectMatches(client.RedirectURIs, redirect) {
 		s.page(w, http.StatusBadRequest, "Invalid redirect", "The redirect address does not match the application's registration.", nil)
+		return
+	}
+	// Clients registered before the operator set or narrowed the list are held to it as well.
+	if !s.redirectAllowed(redirect) {
+		s.page(w, http.StatusBadRequest, "Application not allowed", "The operator of this bridge does not allow this application.", nil)
 		return
 	}
 	p := &pending{ClientID: client.ClientID, ClientName: client.ClientName, RedirectURI: redirect, State: q.Get("state"),

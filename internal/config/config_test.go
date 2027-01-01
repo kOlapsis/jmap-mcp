@@ -336,3 +336,13 @@ func TestAttachmentDirectory(t *testing.T) {
 		t.Fatal("HTTP accepted local files")
 	}
 }
+
+func TestAllowedRedirects(t *testing.T) {
+	c, err := Parse([]string{"serve", "--allowed-redirects", " Claude.ai, chatgpt.com ,loopback"}, io.Discard)
+	if err != nil || strings.Join(c.AllowedRedirects, ",") != "claude.ai,chatgpt.com,loopback" {
+		t.Fatalf("%v %v", c.AllowedRedirects, err)
+	}
+	if _, err := Parse([]string{"serve", "--allowed-redirects", "https://claude.ai/cb"}, io.Discard); err == nil {
+		t.Error("a URL was accepted as a host")
+	}
+}
