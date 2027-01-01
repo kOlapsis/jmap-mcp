@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +29,10 @@ type Account struct {
 	Email   string
 	Client  *jmapc.Client
 	Default bool
+	// SharedID is set for a shared mailbox: another mail account in the JMAP session of the
+	// connected account Via, such as a group mailbox the user is a member of.
+	SharedID jmap.ID
+	Via      string
 }
 
 // Backend gives the tools access to the accounts of the current user.
@@ -296,11 +301,65 @@ func toAny(ss []string) []any {
 	return out
 }
 
-// account resolves the account a call applies to.
-func (s *Server) account(ctx context.Context, d *dialog, name string) (*Account, *mcp.CallToolResult, error) {
+// accounts returns the connected accounts followed by the shared mailboxes their sessions give access to.
+// A session that cannot be fetched only hides its shared mailboxes.
+func (s *Server) accounts(ctx context.Context) ([]*Account, error) {
 	accts, err := s.opts.Backend.Accounts(ctx)
 	if err != nil {
+		return nil, err
+	}
+	return s.withShared(ctx, accts)
+}
+
+// withShared appends the shared mailboxes of the given connected accounts' sessions.
+func (s *Server) withShared(ctx context.Context, accts []*Account) ([]*Account, error) {
+	seen := map[string]bool{}
+	for _, a := range accts {
+		seen[strings.ToLower(a.Email)] = true
+	}
+	out := slices.Clone(accts)
+	for _, a := range accts {
+		sess, err := a.Client.Session(ctx)
+		if err != nil {
+			continue
+		}
+		ids := make([]string, 0, len(sess.Accounts))
+		for id := range sess.Accounts {
+			ids = append(ids, string(id))
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			sa := sess.Accounts[jmap.ID(id)]
+			if _, mail := sa.Capabilities[jmapc.CapMail]; !mail || sa.IsPersonal || jmap.ID(id) == sess.PrimaryAccounts[jmapc.CapMail] ||
+				sa.Name == "" || seen[strings.ToLower(sa.Name)] {
+				continue
+			}
+			seen[strings.ToLower(sa.Name)] = true
+			out = append(out, &Account{ID: a.ID, Email: sa.Name, Client: a.Client, SharedID: jmap.ID(id), Via: a.Email})
+		}
+	}
+	return out, nil
+}
+
+// account resolves the account a call applies to. Without a name only connected accounts are
+// candidates: a shared mailbox is used when named.
+func (s *Server) account(ctx context.Context, d *dialog, name string) (*Account, *mcp.CallToolResult, error) {
+	all, err := s.accounts(ctx)
+	if err != nil {
 		return nil, nil, err
+	}
+	if name != "" {
+		for _, a := range all {
+			if strings.EqualFold(a.Email, name) {
+				return a, nil, nil
+			}
+		}
+	}
+	var accts []*Account
+	for _, a := range all {
+		if a.SharedID == "" {
+			accts = append(accts, a)
+		}
 	}
 	if len(accts) == 0 {
 		if s.opts.Connector != nil {
@@ -317,12 +376,12 @@ func (s *Server) account(ctx context.Context, d *dialog, name string) (*Account,
 	}
 	sort.Strings(emails)
 	if name != "" {
-		for _, a := range accts {
-			if strings.EqualFold(a.Email, name) {
-				return a, nil, nil
-			}
+		known := make([]string, len(all))
+		for i, a := range all {
+			known[i] = a.Email
 		}
-		return nil, nil, fmt.Errorf("unknown account %q; connected accounts: %s", name, strings.Join(emails, ", "))
+		sort.Strings(known)
+		return nil, nil, fmt.Errorf("unknown account %q; available accounts: %s", name, strings.Join(known, ", "))
 	}
 	if len(accts) == 1 {
 		return accts[0], nil, nil
@@ -362,9 +421,11 @@ func (s *Server) mail(ctx context.Context, d *dialog, name string) (*mailContext
 	if err != nil || res != nil {
 		return nil, res, err
 	}
-	id, err := a.Client.MailAccount(ctx)
-	if err != nil {
-		return nil, nil, err
+	id := a.SharedID
+	if id == "" {
+		if id, err = a.Client.MailAccount(ctx); err != nil {
+			return nil, nil, err
+		}
 	}
 	return &mailContext{acct: a, c: a.Client, id: id}, nil, nil
 }

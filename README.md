@@ -39,7 +39,7 @@ converted to text and truncated with an explicit flag.
 
 | Tool | What it does |
 |---|---|
-| `list_accounts` | Connected accounts and the default one (`set_default` changes it). |
+| `list_accounts` | Connected accounts, the default one (`set_default` changes it), and the shared mailboxes their sessions give access to (pass one as `account` to the mail tools). |
 | `connect_account` | Local mode only: connect an account from an email address (browser or device code). |
 | `list_mailboxes` | Mailboxes with role (inbox, sent, drafts, trash, archive, junk), path, total and unread counts. |
 | `list_identities` | Sender identities. Registered when the server announces submission. |

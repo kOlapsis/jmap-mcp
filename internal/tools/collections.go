@@ -26,6 +26,9 @@ func (s *Server) collection(ctx context.Context, d *dialog, name string, object 
 	if err != nil || res != nil {
 		return nil, res, err
 	}
+	if a.SharedID != "" {
+		return nil, nil, fmt.Errorf("%s is a shared mailbox: it has mail tools only, not %s", a.Email, object.Capability())
+	}
 	session, err := a.Client.Session(ctx)
 	if err != nil {
 		return nil, nil, err
